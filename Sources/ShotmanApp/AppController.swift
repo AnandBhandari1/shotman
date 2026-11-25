@@ -3,16 +3,24 @@ import Carbon
 import ShotmanCore
 
 @MainActor
-final class AppController: NSObject, NSMenuItemValidation, NSMenuDelegate {
+final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private var recorder: Recorder?
     private var lastShot: URL?
     private let defaults = UserDefaults.standard
     private var micItem: NSMenuItem!
     private var sysItem: NSMenuItem!
     private var fpsItem: NSMenuItem!
     private var previewItem: NSMenuItem!
+    private var cursorItem: NSMenuItem!
+    private var delayItem: NSMenuItem!
     private let recentMenu = NSMenu()
+
+    private enum SessionState { case idle, starting, recording, stopping }
+    private var sessionState: SessionState = .idle
+    private var activeRecorder: Recorder?
+    private var stopRequested = false
+    private var terminatePending = false
+    private var pendingStartError: Error?
 
     func start() {
         setIcon(recording: false)
@@ -33,7 +41,9 @@ final class AppController: NSObject, NSMenuItemValidation, NSMenuDelegate {
         sysItem = item("Record System Sound", #selector(toggleSys), key: "")
         fpsItem = item("60 fps", #selector(toggleFps), key: "")
         previewItem = item("Open Window After Capture", #selector(togglePreview), key: "")
-        [micItem, sysItem, fpsItem, previewItem].forEach { menu.addItem($0!) }
+        cursorItem = item("Show Cursor in Video", #selector(toggleCursor), key: "")
+        delayItem = item("Delay 3 Seconds", #selector(toggleDelay), key: "")
+        [micItem, sysItem, fpsItem, previewItem, cursorItem, delayItem].forEach { menu.addItem($0!) }
         menu.addItem(.separator())
         menu.addItem(item("Edit Last Shot", #selector(editLast), key: ""))
         let recent = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
@@ -82,12 +92,16 @@ final class AppController: NSObject, NSMenuItemValidation, NSMenuDelegate {
         sysItem.state = defaults.bool(forKey: "recordSystemAudio") ? .on : .off
         fpsItem.state = defaults.bool(forKey: "fps60") ? .on : .off
         previewItem.state = openWindowAfterCapture ? .on : .off
+        cursorItem.state = showCursor ? .on : .off
+        delayItem.state = defaults.bool(forKey: "delay3") ? .on : .off
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if menuItem.action == #selector(stopRecording) { return recorder != nil }
+        if menuItem.action == #selector(stopRecording) {
+            return sessionState == .starting || sessionState == .recording
+        }
         if [#selector(recordFull), #selector(recordWindow), #selector(recordArea)].contains(menuItem.action) {
-            return recorder == nil
+            return sessionState == .idle
         }
         return true
     }
@@ -100,6 +114,11 @@ final class AppController: NSObject, NSMenuItemValidation, NSMenuDelegate {
     @objc private func toggleMic() { toggle("recordMic") }
     @objc private func toggleSys() { toggle("recordSystemAudio") }
     @objc private func toggleFps() { toggle("fps60") }
+    @objc private func toggleCursor() {
+        defaults.set(!showCursor, forKey: "showCursor")
+        updateToggles()
+    }
+    @objc private func toggleDelay() { toggle("delay3") }
     @objc private func togglePreview() {
         defaults.set(!openWindowAfterCapture, forKey: "openWindowAfterCapture")
         updateToggles()
@@ -107,6 +126,25 @@ final class AppController: NSObject, NSMenuItemValidation, NSMenuDelegate {
 
     private var openWindowAfterCapture: Bool {
         defaults.object(forKey: "openWindowAfterCapture") as? Bool ?? true
+    }
+
+    private var showCursor: Bool {
+        defaults.object(forKey: "showCursor") as? Bool ?? true
+    }
+
+    private func pointerDisplay() -> CGDirectDisplayID? {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) }
+        return (screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
+
+    private func countdown() async {
+        guard defaults.bool(forKey: "delay3") else { return }
+        for n in [3, 2, 1] {
+            statusItem.button?.title = " \(n)"
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+        statusItem.button?.title = ""
     }
 
     private func finished(_ url: URL) {
@@ -141,10 +179,10 @@ final class AppController: NSObject, NSMenuItemValidation, NSMenuDelegate {
             .prefix(5).map { $0 }
     }
 
-    @objc private func shotFull() { shoot { .fullScreen() } }
+    @objc private func shotFull() { shoot { .fullScreen(displayID: self.pointerDisplay()) } }
     @objc private func shotWindow() { shoot { await Picker.pickWindow().map { .window(id: $0) } } }
     @objc private func shotArea() { shoot { await Picker.pickArea().map { .area($0) } } }
-    @objc private func recordFull() { record { .fullScreen() } }
+    @objc private func recordFull() { record { .fullScreen(displayID: self.pointerDisplay()) } }
     @objc private func recordWindow() { record { await Picker.pickWindow().map { .window(id: $0) } } }
     @objc private func recordArea() { record { await Picker.pickArea().map { .area($0) } } }
 
@@ -172,6 +210,7 @@ final class AppController: NSObject, NSMenuItemValidation, NSMenuDelegate {
         guard ensureScreenAccess() else { return }
         Task { @MainActor in
             guard let t = await target() else { return }
+            await countdown()
             do {
                 let url = try await Capture.screenshot(t, to: nil)
                 lastShot = url
@@ -181,39 +220,136 @@ final class AppController: NSObject, NSMenuItemValidation, NSMenuDelegate {
     }
 
     private func record(_ target: @escaping @MainActor () async -> CaptureTarget?) {
-        guard recorder == nil, ensureScreenAccess() else { return }
+        guard sessionState == .idle, ensureScreenAccess() else { return }
         Task { @MainActor in
-            guard let t = await target() else { return }
+            guard sessionState == .idle, let t = await target() else { return }
+            sessionState = .starting
+            setIcon(recording: true)
+            await countdown()
+            guard sessionState == .starting, activeRecorder == nil else { return }
             let opts = RecordOptions(target: t, fps: defaults.bool(forKey: "fps60") ? 60 : 30,
                                      mic: defaults.bool(forKey: "recordMic"),
-                                     systemAudio: defaults.bool(forKey: "recordSystemAudio"))
+                                     systemAudio: defaults.bool(forKey: "recordSystemAudio"),
+                                     showsCursor: showCursor)
             let rec = Recorder(options: opts)
-            recorder = rec
-            setIcon(recording: true)
+            activeRecorder = rec
+            stopRequested = false
+            rec.onFailure = { [weak self] error in
+                Task { @MainActor [weak self] in
+                    self?.handleFailure(recorder: rec, error: error)
+                }
+            }
             do {
                 try await rec.start()
-                RecordingOverlay.show(target: t, onStop: { [weak self] in self?.stopRecording() },
-                                      onTick: { [weak self] in self?.statusItem.button?.title = " " + $0 })
+                guard activeRecorder === rec, sessionState == .starting else { return }
+                if stopRequested {
+                    await finish(rec)
+                    if let e = pendingStartError {
+                        pendingStartError = nil
+                        showError(e)
+                    }
+                } else {
+                    sessionState = .recording
+                    RecordingOverlay.show(target: t, onStop: { [weak self] in self?.stopRecording() },
+                                          onTick: { [weak self] in self?.statusItem.button?.title = " " + $0 })
+                }
             } catch {
-                recorder = nil
+                guard activeRecorder === rec, sessionState == .starting else { return }
+                activeRecorder = nil
+                sessionState = .idle
+                pendingStartError = nil
                 setIcon(recording: false)
                 showError(error)
             }
         }
     }
 
-    @objc private func stopRecording() {
-        guard let rec = recorder else { return }
-        recorder = nil
-        setIcon(recording: false)
+    private func handleFailure(recorder rec: Recorder, error: Error) {
+        guard activeRecorder === rec else { return }
+        switch sessionState {
+        case .recording:
+            sessionState = .stopping
+            RecordingOverlay.hide()
+            statusItem.button?.title = ""
+            setIcon(recording: false)
+            Task { @MainActor in
+                if let url = try? await rec.stop() { finished(url) }
+                activeRecorder = nil
+                sessionState = .idle
+                showError(error)
+                maybeReplyTerminate()
+            }
+        case .starting:
+            stopRequested = true
+            pendingStartError = error
+        default:
+            break
+        }
+    }
+
+    private func finish(_ rec: Recorder) async {
+        sessionState = .stopping
         RecordingOverlay.hide()
         statusItem.button?.title = ""
-        Task { @MainActor in
-            do {
-                let url = try await rec.stop()
+        setIcon(recording: false)
+        do {
+            let url = try await rec.stop()
+            activeRecorder = nil
+            sessionState = .idle
+            if let e = pendingStartError {
+                pendingStartError = nil
+                showError(e)
+            } else {
                 finished(url)
-            } catch { showError(error) }
+            }
+        } catch {
+            activeRecorder = nil
+            sessionState = .idle
+            pendingStartError = nil
+            showError(error)
         }
+        maybeReplyTerminate()
+    }
+
+    @objc private func stopRecording() {
+        switch sessionState {
+        case .starting:
+            stopRequested = true
+        case .recording:
+            guard let rec = activeRecorder else { return }
+            Task { @MainActor in
+                await finish(rec)
+            }
+        default:
+            break
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        switch sessionState {
+        case .idle:
+            return .terminateNow
+        case .starting:
+            stopRequested = true
+            terminatePending = true
+            return .terminateLater
+        case .recording:
+            guard let rec = activeRecorder else { return .terminateNow }
+            terminatePending = true
+            Task { @MainActor in
+                await finish(rec)
+            }
+            return .terminateLater
+        case .stopping:
+            terminatePending = true
+            return .terminateLater
+        }
+    }
+
+    private func maybeReplyTerminate() {
+        guard terminatePending else { return }
+        terminatePending = false
+        NSApp.reply(toApplicationShouldTerminate: true)
     }
 
     @objc private func editLast() {

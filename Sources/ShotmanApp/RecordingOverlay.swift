@@ -5,11 +5,16 @@ import ShotmanCore
 enum RecordingOverlay {
     private static var windows: [NSWindow] = []
     private static var timer: Timer?
+    private static var followTimer: Timer?
 
     static func show(target: CaptureTarget, onStop: @escaping () -> Void, onTick: @escaping (String) -> Void) {
         hide()
         let frame = appKitFrame(for: target)
-        let border = NSWindow(contentRect: frame.insetBy(dx: -3, dy: -3), styleMask: .borderless, backing: .buffered, defer: false)
+        let isFullScreen: Bool
+        if case .fullScreen = target { isFullScreen = true } else { isFullScreen = false }
+        let borderFrame = isFullScreen ? frame : frame.insetBy(dx: -3, dy: -3)
+
+        let border = NSWindow(contentRect: borderFrame, styleMask: .borderless, backing: .buffered, defer: false)
         border.isOpaque = false
         border.backgroundColor = .clear
         border.ignoresMouseEvents = true
@@ -27,14 +32,11 @@ enum RecordingOverlay {
         let button = ActionButton.make("■ Stop 00:00") { onStop() }
         button.contentTintColor = .systemRed
         let panelSize = NSSize(width: 140, height: 34)
-        let screen = NSScreen.screens.first { $0.frame.intersects(frame) } ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? frame
-        var origin = NSPoint(x: frame.maxX - panelSize.width, y: frame.minY - panelSize.height - 8)
-        if origin.y < visible.minY { origin.y = frame.minY + 8 }
-        origin.x = min(max(origin.x, visible.minX), visible.maxX - panelSize.width)
+        let origin = panelOrigin(for: target, frame: frame, panelSize: panelSize)
         let panel = NSPanel(contentRect: NSRect(origin: origin, size: panelSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .screenSaver
         panel.sharingType = .none
+        panel.hidesOnDeactivate = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary]
@@ -44,7 +46,7 @@ enum RecordingOverlay {
 
         windows = [border, panel]
         onTick("00:00")
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+        let tick = Timer(timeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated {
                 let s = Int(Date().timeIntervalSince(started))
                 let text = String(format: "%02d:%02d", s / 60, s % 60)
@@ -52,34 +54,96 @@ enum RecordingOverlay {
                 onTick(text)
             }
         }
+        RunLoop.main.add(tick, forMode: .common)
+        timer = tick
+
+        if case .window(let id) = target {
+            let follow = Timer(timeInterval: 0.5, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    guard let next = windowAppKitFrame(id: id) else { return }
+                    let nextBorder = next.insetBy(dx: -3, dy: -3)
+                    if border.frame != nextBorder {
+                        border.setFrame(nextBorder, display: true)
+                    }
+                }
+            }
+            RunLoop.main.add(follow, forMode: .common)
+            followTimer = follow
+        }
     }
 
     static func hide() {
         timer?.invalidate()
         timer = nil
+        followTimer?.invalidate()
+        followTimer = nil
         windows.forEach { $0.orderOut(nil) }
         windows = []
     }
 
+    private static var primaryScreenHeight: CGFloat {
+        NSScreen.screens.first?.frame.height ?? 0
+    }
+
+    private static func appKitRect(_ topLeftRect: CGRect) -> NSRect {
+        NSRect(x: topLeftRect.minX, y: primaryScreenHeight - topLeftRect.maxY, width: topLeftRect.width, height: topLeftRect.height)
+    }
+
+    private static func screen(for displayID: CGDirectDisplayID?) -> NSScreen? {
+        let id = displayID ?? CGMainDisplayID()
+        return NSScreen.screens.first {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
+        } ?? NSScreen.screens.first
+    }
+
+    private static func windowAppKitFrame(id: CGWindowID) -> NSRect? {
+        let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]]
+        guard let b = list?.first?[kCGWindowBounds as String] as? NSDictionary,
+              let r = CGRect(dictionaryRepresentation: b) else {
+            return nil
+        }
+        return appKitRect(r)
+    }
+
     private static func appKitFrame(for target: CaptureTarget) -> NSRect {
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        let flip = { (r: CGRect) in NSRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height) }
         switch target {
         case .area(let r):
-            return flip(r)
+            return appKitRect(r)
         case .window(let id):
-            let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(id)) as? [[String: Any]]
-            if let b = list?.first?[kCGWindowBounds as String] as? NSDictionary,
-               let r = CGRect(dictionaryRepresentation: b) {
-                return flip(r)
-            }
-            return NSScreen.main?.frame ?? .zero
+            return windowAppKitFrame(id: id) ?? NSScreen.main?.frame ?? NSScreen.screens.first?.frame ?? .zero
         case .fullScreen(let displayID):
-            let id = displayID ?? CGMainDisplayID()
-            let screen = NSScreen.screens.first {
-                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
-            } ?? NSScreen.main
-            return (screen?.frame ?? .zero).insetBy(dx: 3, dy: 3)
+            return screen(for: displayID)?.frame ?? .zero
         }
+    }
+
+    private static func panelOrigin(for target: CaptureTarget, frame: NSRect, panelSize: NSSize) -> NSPoint {
+        let targetScreen: NSScreen?
+        switch target {
+        case .fullScreen(let displayID):
+            targetScreen = screen(for: displayID)
+        case .area, .window:
+            targetScreen = NSScreen.screens.first { $0.frame.intersects(frame) } ?? NSScreen.main ?? NSScreen.screens.first
+        }
+        let visible = targetScreen?.visibleFrame ?? frame
+        let topRight = NSPoint(
+            x: max(visible.minX, visible.maxX - panelSize.width - 12),
+            y: max(visible.minY, visible.maxY - panelSize.height - 8)
+        )
+        if case .fullScreen = target {
+            return topRight
+        }
+        let gap: CGFloat = 8
+        let clampedX = max(visible.minX, min(frame.maxX - panelSize.width, visible.maxX - panelSize.width))
+        let clampedY = max(visible.minY, min(frame.maxY - panelSize.height, visible.maxY - panelSize.height))
+        let candidates = [
+            NSRect(x: clampedX, y: frame.minY - panelSize.height - gap, width: panelSize.width, height: panelSize.height),
+            NSRect(x: clampedX, y: frame.maxY + gap, width: panelSize.width, height: panelSize.height),
+            NSRect(x: frame.maxX + gap, y: clampedY, width: panelSize.width, height: panelSize.height),
+            NSRect(x: frame.minX - panelSize.width - gap, y: clampedY, width: panelSize.width, height: panelSize.height),
+        ]
+        if let placed = candidates.first(where: { visible.contains($0) && !$0.intersects(frame) }) {
+            return placed.origin
+        }
+        return topRight
     }
 }

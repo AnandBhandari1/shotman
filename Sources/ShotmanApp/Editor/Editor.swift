@@ -211,7 +211,7 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
     @objc private func saveAction() {
         canvas.commitActiveText()
         do {
-            try Output.writePNG(canvas.renderedImage, to: url)
+            try Output.writePNG(canvas.renderedImage, to: url, overwrite: true)
             Output.copyToClipboard(fileURL: url)
             flashSaved()
         } catch {

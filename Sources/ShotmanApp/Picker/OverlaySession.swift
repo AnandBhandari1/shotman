@@ -16,6 +16,7 @@ final class OverlaySession {
 
     let mode: Mode
     private(set) var dragRect: CGRect?
+    private(set) var dragScreenFrame: CGRect?
     private(set) var highlight: WindowHit?
     private var windows: [PickerWindow] = []
     private var keyMonitor: Any?
@@ -54,10 +55,12 @@ final class OverlaySession {
         }
     }
 
-    func mouseDown(at point: CGPoint) {
+    func mouseDown(at point: CGPoint, in screenFrame: CGRect) {
         guard mode == .area else { return }
-        dragStart = point
-        dragRect = CGRect(origin: point, size: .zero)
+        dragScreenFrame = screenFrame
+        let clamped = clamp(point, to: screenFrame)
+        dragStart = clamped
+        dragRect = CGRect(origin: clamped, size: .zero)
         redraw()
     }
 
@@ -67,8 +70,9 @@ final class OverlaySession {
             return
         }
         guard let start = dragStart else { return }
-        dragRect = CGRect(x: min(start.x, point.x), y: min(start.y, point.y),
-                          width: abs(point.x - start.x), height: abs(point.y - start.y))
+        let target = dragScreenFrame.map { clamp(point, to: $0) } ?? point
+        dragRect = CGRect(x: min(start.x, target.x), y: min(start.y, target.y),
+                          width: abs(target.x - start.x), height: abs(target.y - start.y))
         redraw()
     }
 
@@ -76,11 +80,11 @@ final class OverlaySession {
         switch mode {
         case .area:
             drag(to: point)
-            guard let rect = dragRect else {
+            guard let rect = dragRect, rect.width >= 1, rect.height >= 1 else {
                 finish(nil)
                 return
             }
-            finish(.area(rect))
+            finish(.area(topLeftRect(rect)))
         case .window:
             if let hit = windowUnder(point) {
                 finish(.window(hit.id))
@@ -125,10 +129,25 @@ final class OverlaySession {
         continuation = nil
     }
 
+    private var primaryScreenHeight: CGFloat {
+        NSScreen.screens.first?.frame.height ?? 0
+    }
+
+    private func clamp(_ point: CGPoint, to rect: CGRect) -> CGPoint {
+        CGPoint(x: min(max(point.x, rect.minX), rect.maxX),
+                y: min(max(point.y, rect.minY), rect.maxY))
+    }
+
     private func topLeftPoint(_ point: CGPoint) -> CGPoint {
-        let primaryHeight = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.height
-            ?? NSScreen.main?.frame.height ?? 0
-        return CGPoint(x: point.x, y: primaryHeight - point.y)
+        CGPoint(x: point.x, y: primaryScreenHeight - point.y)
+    }
+
+    private func topLeftRect(_ rect: CGRect) -> CGRect {
+        CGRect(x: rect.minX, y: primaryScreenHeight - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    private func appKitRect(_ rect: CGRect) -> CGRect {
+        CGRect(x: rect.minX, y: primaryScreenHeight - rect.maxY, width: rect.width, height: rect.height)
     }
 
     private func windowUnder(_ appKitPoint: CGPoint) -> WindowHit? {
@@ -141,14 +160,10 @@ final class OverlaySession {
             guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0 else { continue }
             guard let owner = info[kCGWindowOwnerPID as String] as? Int32, owner != pid else { continue }
             guard let number = info[kCGWindowNumber as String] as? UInt32 else { continue }
-            guard let bounds = info[kCGWindowBounds as String] as? [String: NSNumber],
-                  let x = bounds["X"]?.doubleValue,
-                  let y = bounds["Y"]?.doubleValue,
-                  let width = bounds["Width"]?.doubleValue,
-                  let height = bounds["Height"]?.doubleValue else { continue }
-            let frame = CGRect(x: x, y: y, width: width, height: height)
+            guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { continue }
             if frame.width >= 1, frame.height >= 1, frame.contains(point) {
-                return WindowHit(id: number, frame: frame)
+                return WindowHit(id: number, frame: appKitRect(frame))
             }
         }
         return nil
@@ -170,7 +185,7 @@ final class OverlayView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override func mouseDown(with event: NSEvent) {
-        session.mouseDown(at: globalPoint(event))
+        session.mouseDown(at: globalPoint(event), in: screenFrame)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -211,8 +226,7 @@ final class OverlayView: NSView {
         }
         NSColor.white.setStroke()
         NSBezierPath(rect: visible.insetBy(dx: 0.5, dy: 0.5)).stroke()
-        if session.mode == .area, let drag = session.dragRect,
-           screenFrame.insetBy(dx: -1, dy: -1).contains(CGPoint(x: drag.minX, y: drag.maxY)) {
+        if session.mode == .area, let drag = session.dragRect, session.dragScreenFrame == screenFrame {
             drawSizeLabel(for: visible, of: drag)
         }
     }
@@ -245,6 +259,7 @@ final class PickerWindow: NSWindow {
     init(screen: NSScreen, session: OverlaySession) {
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         level = .screenSaver
+        sharingType = .none
         isOpaque = false
         backgroundColor = .clear
         ignoresMouseEvents = false

@@ -6,111 +6,214 @@ func emit(_ obj: [String: Any]) {
     print(String(decoding: data, as: UTF8.self))
 }
 
-func fail(_ msg: String) -> Never {
-    emit(["ok": false, "error": msg])
-    exit(1)
+func fail(_ code: String, _ msg: String, _ exitCode: Int32) -> Never {
+    emit(["ok": false, "code": code, "error": msg])
+    exit(exitCode)
 }
 
-let usage = """
-shotman \(Output.version)
-  shotman shot [--area x,y,w,h | --window <id> | --display <id>] [--out file.png]
-  shotman record [--area x,y,w,h | --window <id> | --display <id>] [--duration s] [--fps 30|60] [--mic] [--system-audio] [--out file.mp4]
-  shotman list-windows
-  shotman version
-"""
+func bad(_ msg: String) -> Never { fail("bad_argument", msg, 64) }
+
+let targetUsage = "[--area x,y,w,h | --window <id> | --display <id>]"
+let usages: [String: String] = [
+    "shot": "shotman shot \(targetUsage) [--delay s] [--out file.png] [--overwrite]",
+    "record": "shotman record \(targetUsage) [--duration s] [--fps 30|60] [--delay s] [--mic] [--system-audio] [--no-cursor] [--out file.mp4] [--overwrite]",
+    "list-windows": "shotman list-windows",
+    "list-displays": "shotman list-displays",
+    "version": "shotman version",
+    "help": "shotman help",
+]
+let commandOrder = ["shot", "record", "list-windows", "list-displays", "version", "help"]
+let fullUsage = "shotman \(Output.version)\n" + commandOrder.map { "  " + usages[$0]! }.joined(separator: "\n")
+
+let valueFlags: [String: Set<String>] = [
+    "shot": ["area", "window", "display", "delay", "out"],
+    "record": ["area", "window", "display", "delay", "out", "duration", "fps"],
+]
+let boolFlags: [String: Set<String>] = [
+    "shot": ["overwrite"],
+    "record": ["overwrite", "mic", "system-audio", "no-cursor"],
+]
 
 var args = Array(CommandLine.arguments.dropFirst())
-guard let command = args.first else { print(usage); exit(0) }
+guard let first = args.first else { print(fullUsage); exit(0) }
 args.removeFirst()
+let command: String = {
+    switch first {
+    case "--version": return "version"
+    case "--help", "-h": return "help"
+    default: return first
+    }
+}()
+guard usages[command] != nil else { fail("unknown_command", "unknown command: \(first)", 64) }
+
+if args.contains("--help") || args.contains("-h") {
+    emit(["ok": true, "usage": command == "help" ? fullUsage : usages[command]!])
+    exit(0)
+}
 
 var opts: [String: String] = [:]
 var flags: Set<String> = []
 var i = 0
 while i < args.count {
     let a = args[i]
-    guard a.hasPrefix("--") else { fail("unexpected argument: \(a)") }
+    guard a.hasPrefix("--") else { bad("unexpected argument: \(a)") }
     let key = String(a.dropFirst(2))
-    if ["mic", "system-audio", "help"].contains(key) {
+    if boolFlags[command, default: []].contains(key) {
         flags.insert(key)
         i += 1
-    } else {
-        guard i + 1 < args.count else { fail("missing value for --\(key)") }
+    } else if valueFlags[command, default: []].contains(key) {
+        guard i + 1 < args.count else { bad("missing value for --\(key)") }
+        guard opts[key] == nil else { bad("--\(key) given more than once") }
         opts[key] = args[i + 1]
         i += 2
+    } else {
+        bad("unknown flag for \(command): \(a)")
     }
 }
 
-func target() -> CaptureTarget {
+func number(_ key: String, _ s: String) -> Double {
+    guard let v = Double(s.trimmingCharacters(in: .whitespaces)), v.isFinite else { bad("--\(key) needs a finite number") }
+    return v
+}
+
+func parseTarget() -> CaptureTarget {
+    let given = ["area", "window", "display"].filter { opts[$0] != nil }
+    guard given.count <= 1 else { bad("use only one of --area, --window, --display") }
     if let s = opts["area"] {
-        let p = s.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-        guard p.count == 4 else { fail("--area needs x,y,w,h") }
+        let parts = s.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 4 else { bad("--area needs x,y,w,h") }
+        let p = parts.map { number("area", $0) }
+        guard p[2] >= 1, p[3] >= 1 else { bad("--area width and height must be at least 1") }
         return .area(CGRect(x: p[0], y: p[1], width: p[2], height: p[3]))
     }
     if let s = opts["window"] {
-        guard let id = UInt32(s) else { fail("--window needs a number") }
+        guard let id = UInt32(s) else { bad("--window needs a window id") }
         return .window(id: id)
     }
     if let s = opts["display"] {
-        guard let id = UInt32(s) else { fail("--display needs a number") }
+        guard let id = UInt32(s) else { bad("--display needs a display id") }
         return .fullScreen(displayID: id)
     }
     return .fullScreen()
 }
 
-func outURL() -> URL? {
-    opts["out"].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+func parseDelay() -> Double {
+    guard let s = opts["delay"] else { return 0 }
+    let d = number("delay", s)
+    guard d >= 0, d <= 60 else { bad("--delay must be between 0 and 60") }
+    return d
+}
+
+func parseOut() -> URL? {
+    guard let s = opts["out"] else { return nil }
+    guard !s.isEmpty else { bad("--out needs a file path") }
+    let url = URL(fileURLWithPath: (s as NSString).expandingTildeInPath).standardizedFileURL
+    if FileManager.default.fileExists(atPath: url.path), !flags.contains("overwrite") {
+        fail("file_exists", "file already exists: \(url.path) (use --overwrite)", 64)
+    }
+    return url
+}
+
+func clearOut(_ url: URL?) throws {
+    guard let url, flags.contains("overwrite"), FileManager.default.fileExists(atPath: url.path) else { return }
+    try FileManager.default.removeItem(at: url)
 }
 
 func denied() -> Never {
-    emit(["ok": false, "code": "screen_permission_denied",
-          "error": "Allow your terminal in System Settings > Privacy & Security > Screen & System Audio Recording"])
-    exit(2)
+    fail("screen_permission_denied",
+         "Allow your terminal in System Settings > Privacy & Security > Screen & System Audio Recording", 2)
 }
 
-if ["shot", "record", "list-windows"].contains(command), !Permission.hasScreenAccess {
-    Permission.requestScreenAccess()
+func handle(_ error: Error) -> Never {
+    if let e = error as? ShotmanError { fail(e.code, e.description, e.exitCode) }
+    if Permission.isScreenDenied(error) { denied() }
+    fail("internal", "\(error)", 1)
+}
+
+func sleepSeconds(_ s: Double) async {
+    guard s > 0 else { return }
+    try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000))
+}
+
+var shotTarget: CaptureTarget = .fullScreen()
+var delay = 0.0
+var out: URL?
+var fps = 30
+var duration: Double?
+
+if command == "shot" || command == "record" {
+    shotTarget = parseTarget()
+    delay = parseDelay()
+    if command == "record" {
+        if let s = opts["fps"] {
+            guard s == "30" || s == "60" else { bad("--fps must be 30 or 60") }
+            fps = Int(s)!
+        }
+        if let s = opts["duration"] {
+            let d = number("duration", s)
+            guard d > 0, d <= 86400 else { bad("--duration must be more than 0 and at most 86400") }
+            duration = d
+        }
+    }
+    out = parseOut()
+}
+
+if ["shot", "record", "list-windows", "list-displays"].contains(command), !Permission.hasScreenAccess {
+    _ = Permission.requestScreenAccess()
     denied()
+}
+
+@MainActor func runRecord() async throws {
+    signal(SIGINT, SIG_IGN)
+    signal(SIGTERM, SIG_IGN)
+    let (stream, cont) = AsyncStream<Void>.makeStream()
+    let sources = [SIGINT, SIGTERM].map { sig -> DispatchSourceSignal in
+        let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+        src.setEventHandler { cont.yield() }
+        src.resume()
+        return src
+    }
+    await sleepSeconds(delay)
+    try clearOut(out)
+    let recorder = Recorder(options: RecordOptions(target: shotTarget, fps: fps, mic: flags.contains("mic"),
+                                                   systemAudio: flags.contains("system-audio"),
+                                                   showsCursor: !flags.contains("no-cursor"), output: out))
+    try await recorder.start()
+    let started = Date()
+    if let d = duration {
+        Task {
+            await sleepSeconds(d)
+            cont.yield()
+        }
+    }
+    for await _ in stream { break }
+    sources.forEach { $0.cancel() }
+    let url = try await recorder.stop()
+    emit(["ok": true, "path": url.path, "duration": (Date().timeIntervalSince(started) * 10).rounded() / 10])
 }
 
 do {
     switch command {
-    case "version", "--version":
+    case "version":
         emit(["ok": true, "version": Output.version])
-    case "help", "--help", "-h":
-        print(usage)
+    case "help":
+        print(fullUsage)
     case "list-windows":
-        let windows = try await Capture.listWindows()
-        let data = try JSONEncoder().encode(windows)
-        let list = try JSONSerialization.jsonObject(with: data)
-        emit(["ok": true, "windows": list])
+        let data = try JSONEncoder().encode(try await Capture.listWindows())
+        emit(["ok": true, "windows": try JSONSerialization.jsonObject(with: data)])
+    case "list-displays":
+        let data = try JSONEncoder().encode(try await Capture.listDisplays())
+        emit(["ok": true, "displays": try JSONSerialization.jsonObject(with: data)])
     case "shot":
-        let url = try await Capture.screenshot(target(), to: outURL())
+        await sleepSeconds(delay)
+        try clearOut(out)
+        let url = try await Capture.screenshot(shotTarget, to: out)
         emit(["ok": true, "path": url.path])
     case "record":
-        let fps = Int(opts["fps"] ?? "30") ?? 30
-        guard fps == 30 || fps == 60 else { fail("--fps must be 30 or 60") }
-        let duration = opts["duration"].map { Double($0) ?? -1 }
-        if let d = duration, d <= 0 { fail("--duration must be a positive number") }
-        let recorder = Recorder(options: RecordOptions(target: target(), fps: fps, mic: flags.contains("mic"),
-                                                       systemAudio: flags.contains("system-audio"), output: outURL()))
-        try await recorder.start()
-        let started = Date()
-        if let d = duration {
-            try await Task.sleep(nanoseconds: UInt64(d * 1_000_000_000))
-        } else {
-            signal(SIGINT, SIG_IGN)
-            let src = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
-            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-                src.setEventHandler { src.cancel(); c.resume() }
-                src.resume()
-            }
-        }
-        let url = try await recorder.stop()
-        emit(["ok": true, "path": url.path, "duration": (Date().timeIntervalSince(started) * 10).rounded() / 10])
+        try await runRecord()
     default:
-        fail("unknown command: \(command)")
+        fail("unknown_command", "unknown command: \(command)", 64)
     }
 } catch {
-    if Permission.isScreenDenied(error) { denied() }
-    fail("\(error)")
+    handle(error)
 }
