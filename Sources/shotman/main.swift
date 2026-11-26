@@ -1,5 +1,8 @@
+import CoreGraphics
 import Foundation
 import ShotmanCore
+
+_ = CGMainDisplayID()
 
 func emit(_ obj: [String: Any]) {
     let data = (try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])) ?? Data("{}".utf8)

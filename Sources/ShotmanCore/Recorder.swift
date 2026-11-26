@@ -199,6 +199,9 @@ private final class Recording: NSObject, SCStreamOutput, SCStreamDelegate, AVCap
                     append(finalSample, to: videoInput)
                 }
             }
+            if writer.status == .writing {
+                writer.endSession(atSourceTime: max(finalFrameTime, lastVideoSample.presentationTimeStamp) + frameInterval)
+            }
             guard writer.status == .writing else {
                 throw writer.error ?? failure ?? ShotmanError.recordingFailed("writer failed")
             }
