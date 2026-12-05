@@ -4,7 +4,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 public enum Output {
-    public static let version = "0.1.11"
+    public static let version = "0.1.12"
 
     public static var defaultDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Shotman", isDirectory: true)
