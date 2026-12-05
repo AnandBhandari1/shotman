@@ -1,6 +1,8 @@
 <p align="center"><a href="Resources/demo.mp4"><img src="Resources/banner.jpg" alt="Shotman. Click to watch the 30 second demo video." width="100%"></a></p>
 
-<p align="center"><a href="Resources/demo.mp4">▶ Watch the 30 second demo</a></p>
+<p align="center"><video src="https://github.com/AnandBhandari1/shotman/raw/main/Resources/demo.mp4" controls muted width="100%"></video></p>
+
+<p align="center"><a href="Resources/demo.mp4">▶ Open the demo video directly</a></p>
 
 ## Install with your AI agent
 
