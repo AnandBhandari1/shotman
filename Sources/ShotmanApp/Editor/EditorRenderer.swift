@@ -7,6 +7,7 @@ enum AnnotationTool: Int, CaseIterable {
     case box
     case text
     case blur
+    case redact
 
     var title: String {
         switch self {
@@ -14,6 +15,7 @@ enum AnnotationTool: Int, CaseIterable {
         case .box: return "Box"
         case .text: return "Text"
         case .blur: return "Blur"
+        case .redact: return "Redact"
         }
     }
 }
@@ -23,6 +25,7 @@ enum Annotation {
     case box(rect: CGRect, color: NSColor, lineWidth: CGFloat)
     case text(origin: CGPoint, text: String, color: NSColor, fontSize: CGFloat)
     case blur(rect: CGRect, scale: CGFloat)
+    case redact(rect: CGRect)
 }
 
 @MainActor
@@ -91,6 +94,14 @@ enum EditorRenderer {
                 if let blurred = ciContext.createCGImage(pixelated, from: ciRect) {
                     ctx.draw(blurred, in: ciRect)
                 }
+
+            case .redact(let rect):
+                ctx.saveGState()
+                ctx.translateBy(x: 0, y: CGFloat(height))
+                ctx.scaleBy(x: 1, y: -1)
+                ctx.setFillColor(NSColor.black.cgColor)
+                ctx.fill(rect)
+                ctx.restoreGState()
 
             case .box(let rect, let color, let lineWidth):
                 ctx.saveGState()

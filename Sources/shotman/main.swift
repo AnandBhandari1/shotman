@@ -1,4 +1,5 @@
 import CoreGraphics
+import Darwin
 import Foundation
 import ShotmanCore
 
@@ -111,15 +112,36 @@ func parseOut() -> URL? {
     guard let s = opts["out"] else { return nil }
     guard !s.isEmpty else { bad("--out needs a file path") }
     let url = URL(fileURLWithPath: (s as NSString).expandingTildeInPath).standardizedFileURL
-    if FileManager.default.fileExists(atPath: url.path), !flags.contains("overwrite") {
-        fail("file_exists", "file already exists: \(url.path) (use --overwrite)", 64)
+    var info = stat()
+    if url.withUnsafeFileSystemRepresentation({ $0.map { lstat($0, &info) == 0 } ?? false }) {
+        let kind = info.st_mode & S_IFMT
+        if kind == S_IFDIR || kind == S_IFLNK {
+            bad("--out cannot be a directory or symlink: \(url.path)")
+        }
+        if !flags.contains("overwrite") {
+            fail("file_exists", "file already exists: \(url.path) (use --overwrite)", 64)
+        }
     }
     return url
 }
 
 func clearOut(_ url: URL?) throws {
-    guard let url, flags.contains("overwrite"), FileManager.default.fileExists(atPath: url.path) else { return }
-    try FileManager.default.removeItem(at: url)
+    guard let url, flags.contains("overwrite") else { return }
+    try url.withUnsafeFileSystemRepresentation { path in
+        guard let path else { throw ShotmanError.writeFailed(url.path) }
+        var info = stat()
+        guard lstat(path, &info) == 0 else {
+            if errno == ENOENT { return }
+            throw ShotmanError.writeFailed(url.path)
+        }
+        let kind = info.st_mode & S_IFMT
+        if kind == S_IFDIR || kind == S_IFLNK {
+            throw ShotmanError.writeFailed("refusing to overwrite directory or symlink: \(url.path)")
+        }
+        if Darwin.unlink(path) != 0 && errno != ENOENT {
+            throw ShotmanError.writeFailed(url.path)
+        }
+    }
 }
 
 func denied() -> Never {
@@ -209,8 +231,7 @@ do {
         emit(["ok": true, "displays": try JSONSerialization.jsonObject(with: data)])
     case "shot":
         await sleepSeconds(delay)
-        try clearOut(out)
-        let url = try await Capture.screenshot(shotTarget, to: out)
+        let url = try await Capture.screenshot(shotTarget, to: out, overwrite: flags.contains("overwrite"))
         emit(["ok": true, "path": url.path])
     case "record":
         try await runRecord()

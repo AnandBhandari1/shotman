@@ -122,9 +122,9 @@ public enum Capture {
     }
 
     @discardableResult
-    public static func screenshot(_ target: CaptureTarget, to url: URL?, showsCursor: Bool = true) async throws -> URL {
+    public static func screenshot(_ target: CaptureTarget, to url: URL?, showsCursor: Bool = true, overwrite: Bool = false) async throws -> URL {
         let img = try await screenshot(target, showsCursor: showsCursor)
-        return try Output.writePNG(img, to: url)
+        return try Output.writePNG(img, to: url, overwrite: overwrite)
     }
 
     private static func displayFilter(_ display: SCDisplay, content: SCShareableContent) -> SCContentFilter {

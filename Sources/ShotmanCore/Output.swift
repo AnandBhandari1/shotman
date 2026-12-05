@@ -29,12 +29,17 @@ public enum Output {
     public static func resolve(_ url: URL?, prefix: String, ext: String, overwrite: Bool = false) throws -> URL {
         guard let url else { return try newFileURL(prefix: prefix, ext: ext) }
         guard url.isFileURL else { throw ShotmanError.writeFailed(url.path) }
-        if !overwrite {
-            try url.withUnsafeFileSystemRepresentation { path in
-                guard let path else { throw ShotmanError.writeFailed(url.path) }
-                var info = stat()
-                if lstat(path, &info) == 0 { throw ShotmanError.fileExists(url.path) }
-                guard errno == ENOENT else { throw ShotmanError.writeFailed(url.path) }
+        try url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { throw ShotmanError.writeFailed(url.path) }
+            var info = stat()
+            if lstat(path, &info) == 0 {
+                let kind = info.st_mode & S_IFMT
+                if kind == S_IFDIR || kind == S_IFLNK {
+                    throw ShotmanError.writeFailed("refusing to overwrite directory or symlink: \(url.path)")
+                }
+                if !overwrite { throw ShotmanError.fileExists(url.path) }
+            } else if errno != ENOENT {
+                throw ShotmanError.writeFailed(url.path)
             }
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -44,25 +49,49 @@ public enum Output {
     @discardableResult
     public static func writePNG(_ image: CGImage, to url: URL?, overwrite: Bool = false) throws -> URL {
         let dest = try resolve(url, prefix: "Shot", ext: "png", overwrite: overwrite)
-        let reserved = url == nil || !overwrite
-        if url != nil, reserved, try !reserve(dest) { throw ShotmanError.fileExists(dest.path) }
+        let atomicReplace = url != nil && overwrite
+        let writeTarget: URL
+        if atomicReplace {
+            writeTarget = try reserveTempSibling(for: dest)
+        } else {
+            if url != nil, try !reserve(dest) { throw ShotmanError.fileExists(dest.path) }
+            writeTarget = dest
+        }
         do {
-            guard let destination = CGImageDestinationCreateWithURL(dest as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+            guard let destination = CGImageDestinationCreateWithURL(writeTarget as CFURL, UTType.png.identifier as CFString, 1, nil) else {
                 throw ShotmanError.writeFailed(dest.path)
             }
             CGImageDestinationAddImage(destination, image, nil)
             guard CGImageDestinationFinalize(destination) else { throw ShotmanError.writeFailed(dest.path) }
+            if atomicReplace {
+                let renamed = writeTarget.withUnsafeFileSystemRepresentation { src in
+                    dest.withUnsafeFileSystemRepresentation { dst in
+                        guard let src, let dst else { return false }
+                        return Darwin.rename(src, dst) == 0
+                    }
+                }
+                guard renamed else { throw ShotmanError.writeFailed(dest.path) }
+            }
             return dest
         } catch {
-            if reserved { try? FileManager.default.removeItem(at: dest) }
+            try? FileManager.default.removeItem(at: writeTarget)
             throw error
         }
+    }
+
+    private static func reserveTempSibling(for url: URL) throws -> URL {
+        let dir = url.deletingLastPathComponent()
+        for _ in 0..<64 {
+            let candidate = dir.appendingPathComponent(".shotman-\(UUID().uuidString).tmp")
+            if try reserve(candidate) { return candidate }
+        }
+        throw ShotmanError.writeFailed(url.path)
     }
 
     private static func reserve(_ url: URL) throws -> Bool {
         try url.withUnsafeFileSystemRepresentation { path in
             guard let path else { throw ShotmanError.writeFailed(url.path) }
-            let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
+            let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
             if fd >= 0 {
                 close(fd)
                 return true

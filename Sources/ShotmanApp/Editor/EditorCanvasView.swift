@@ -133,6 +133,15 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
                 ctx.setLineDash(phase: 0, lengths: [5, 4])
                 ctx.stroke(blurRect)
                 ctx.restoreGState()
+            case .redact:
+                let redactRect = normalizedRect(vStart, vCurrent)
+                ctx.saveGState()
+                ctx.setFillColor(NSColor.black.cgColor)
+                ctx.fill(redactRect)
+                ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.8).cgColor)
+                ctx.setLineWidth(1)
+                ctx.stroke(redactRect)
+                ctx.restoreGState()
             case .text:
                 break
             }
@@ -188,6 +197,12 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
             let rect = normalizedRect(start, end)
             if rect.width >= 2 && rect.height >= 2 {
                 annotations.append(.blur(rect: rect, scale: metrics.blurScale))
+                added = true
+            }
+        case .redact:
+            let rect = normalizedRect(start, end)
+            if rect.width >= 2 && rect.height >= 2 {
+                annotations.append(.redact(rect: rect))
                 added = true
             }
         case .text:

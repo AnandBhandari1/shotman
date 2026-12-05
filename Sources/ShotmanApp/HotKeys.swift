@@ -39,9 +39,10 @@ enum HotKeyAction: UInt32, CaseIterable {
         if self == .showToolbar {
             return Shortcut(code: UInt32(kVK_ANSI_B), modifiers: UInt32(controlKey | optionKey | cmdKey), key: "b")
         }
-        guard self != .shotLastArea else { return nil }
         let codes = [kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6]
-        return Shortcut(code: UInt32(codes[Int(rawValue)]), modifiers: UInt32(controlKey | optionKey | cmdKey),
+        let idx = Int(rawValue)
+        guard codes.indices.contains(idx) else { return nil }
+        return Shortcut(code: UInt32(codes[idx]), modifiers: UInt32(controlKey | optionKey | cmdKey),
                         key: String(rawValue))
     }
 }
