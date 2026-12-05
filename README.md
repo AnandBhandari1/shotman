@@ -1,4 +1,6 @@
-<p align="center"><img src="Resources/banner.jpg" alt="Shotman" width="100%"></p>
+<p align="center"><a href="Resources/demo.mp4"><img src="Resources/banner.jpg" alt="Shotman. Click to watch the 30 second demo video." width="100%"></a></p>
+
+<p align="center"><a href="Resources/demo.mp4">▶ Watch the 30 second demo</a></p>
 
 ## Install with your AI agent
 

@@ -4,3 +4,6 @@ build/
 graft/
 docs/
 .DS_Store
+videos/*/node_modules/
+videos/*/.hyperframes/
+videos/*/renders/

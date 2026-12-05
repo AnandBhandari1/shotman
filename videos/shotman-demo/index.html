@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+:root{--ground:#0b1020;--ink:#fff;--mut:#aab2d5;--vio:#7c5cff;--red:#ff4d4d;--font:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--ground)}
+#root{position:relative;width:1920px;height:1080px;font-family:var(--font);color:var(--ink);overflow:hidden}
+.scene{position:absolute;inset:0;overflow:hidden}
+.bg{position:absolute;inset:0;background:linear-gradient(135deg,#0b1020 0%,#1c1f4d 60%,#3b2a73 100%)}
+.center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+h1{font-size:150px;font-weight:700;letter-spacing:-.04em}
+h2{font-size:84px;font-weight:700;letter-spacing:-.03em}
+.sub{font-size:44px;color:var(--mut);margin-top:24px}
+#s1 img{width:240px;height:240px;border-radius:54px;margin-bottom:40px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+/* s2 desktop */
+.desk{position:absolute;left:160px;top:130px;width:1600px;height:820px;border-radius:24px;background:linear-gradient(160deg,#27306b,#4a2f86);box-shadow:0 40px 100px rgba(0,0,0,.5);overflow:hidden}
+.win{position:absolute;left:140px;top:110px;width:760px;height:460px;border-radius:16px;background:#f5f6fb;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.win i{position:absolute;left:0;right:0;top:0;height:44px;background:#dfe2ee;border-radius:16px 16px 0 0}
+.win b{position:absolute;left:40px;right:40px;height:22px;border-radius:11px;background:#c5cadd}
+.dock{position:absolute;left:340px;bottom:16px;width:560px;height:84px;border-radius:24px;background:rgba(255,255,255,.18)}
+.bar{position:absolute;right:30px;bottom:22px;height:72px;padding:0 14px;display:flex;align-items:center;gap:4px;border-radius:22px;background:rgba(20,22,40,.82);border:1px solid rgba(255,255,255,.2);box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.bar span{width:60px;height:56px;display:flex;align-items:center;justify-content:center;font-size:34px;border-radius:12px}
+.bar .r{color:var(--red)}
+.bar .sep{width:1px;height:34px;background:rgba(255,255,255,.25);margin:0 8px;border-radius:0}
+#sel{position:absolute;left:300px;top:200px;width:420px;height:260px;border:4px dashed #fff;background:rgba(124,92,255,.22);border-radius:6px}
+#flash{position:absolute;inset:0;background:#fff;opacity:0}
+.toast{position:absolute;left:50%;top:60px;transform:translateX(-50%);padding:20px 36px;border-radius:18px;background:rgba(20,22,40,.9);font-size:34px}
+#cur{position:absolute;width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-bottom:44px solid #fff;transform:rotate(-30deg);filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
+.cap{position:absolute;left:0;right:0;bottom:36px;text-align:center;font-size:44px;color:var(--ink)}
+/* s3 keys */
+.keys{display:grid;grid-template-columns:repeat(2,640px);gap:36px 60px;margin-top:70px}
+.key{display:flex;align-items:center;gap:28px;padding:26px 34px;border-radius:24px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);font-size:38px;text-align:left}
+.key kbd{font-family:var(--font);font-size:40px;font-weight:700;padding:12px 22px;border-radius:14px;background:#fff;color:#14162b;min-width:130px;text-align:center;box-shadow:0 6px 0 #9aa0c8}
+/* s4 chips */
+.chips{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;width:1500px;margin-top:70px}
+.chip{padding:24px 44px;border-radius:60px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);font-size:42px}
+/* s5 terminal */
+.term{width:1500px;height:560px;margin-top:50px;border-radius:20px;background:#0a0c18;border:1px solid rgba(255,255,255,.18);padding:36px 44px;text-align:left;font-family:Menlo,"SF Mono",monospace;font-size:34px;line-height:1.6;color:#d6dbff;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.term .g{color:#58e08a}
+.term .p{color:#8a93c9}
+.hide{opacity:0}
+.url{margin-top:50px;padding:24px 48px;border-radius:20px;background:rgba(255,255,255,.1);font-size:50px;font-family:Menlo,monospace}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="30" data-width="1920" data-height="1080">
+
+<div id="s1" class="scene clip" data-start="0" data-duration="4" data-track-index="0">
+  <div class="bg"></div>
+  <div class="center">
+    <img id="s1i" src="assets/icon.png" />
+    <h1 id="s1t">Shotman</h1>
+    <div class="sub" id="s1s">Screenshots and screen recordings from your menu bar</div>
+  </div>
+</div>
+
+<div id="s2" class="scene clip" data-start="4" data-duration="6" data-track-index="0">
+  <div class="bg"></div>
+  <div class="desk" id="desk">
+    <div class="win"><i></i><b style="top:80px"></b><b style="top:130px;right:200px"></b><b style="top:180px"></b><b style="top:230px;right:300px"></b><b style="top:280px"></b></div>
+    <div id="sel" class="hide"></div>
+    <div class="dock"></div>
+    <div class="bar" id="bar"><span>🖥</span><span>🪟</span><span id="barArea">⬚</span><span>↺</span><span class="sep"></span><span class="r">●</span><span class="r">⏺</span><span class="r">⏮</span></div>
+    <div id="cur"></div>
+    <div id="flash"></div>
+    <div class="toast hide" id="toast">Saved and copied to clipboard</div>
+  </div>
+  <div class="cap" id="s2c">One click bar. Always there, bottom right.</div>
+</div>
+
+<div id="s3" class="scene clip" data-start="10" data-duration="5" data-track-index="0">
+  <div class="bg"></div>
+  <div class="center">
+    <h2 id="s3t">Or just press a key</h2>
+    <div class="keys" id="keys">
+      <div class="key"><kbd>F10</kbd>Screenshot area</div>
+      <div class="key"><kbd>F9</kbd>Last area again</div>
+      <div class="key"><kbd>⇧ F10</kbd>Record area</div>
+      <div class="key"><kbd>⇧ F9</kbd>Record last area</div>
+      <div class="key"><kbd>PrtSc</kbd>Full screen</div>
+      <div class="key"><kbd>⌃⌥⌘ B</kbd>Show or hide bar</div>
+    </div>
+  </div>
+</div>
+
+<div id="s4" class="scene clip" data-start="15" data-duration="4" data-track-index="0">
+  <div class="bg"></div>
+  <div class="center">
+    <h2 id="s4t">Small, fast, private</h2>
+    <div class="chips" id="chips">
+      <div class="chip">PNG shots</div><div class="chip">MP4 recordings</div><div class="chip">Mic and system sound</div>
+      <div class="chip">Edit: arrow, box, text, blur</div><div class="chip">CLI with JSON</div><div class="chip">Change any hotkey</div>
+      <div class="chip">No account. No cloud.</div>
+    </div>
+  </div>
+</div>
+
+<div id="s5" class="scene clip" data-start="19" data-duration="6" data-track-index="0">
+  <div class="bg"></div>
+  <div class="center">
+    <h2 id="s5t">Let your AI agent install it</h2>
+    <div class="term">
+      <div><span class="p">you ›</span> <span id="ty"></span></div>
+      <div id="l1" class="hide"><span class="g">✓</span> macOS 14+ and Xcode tools found</div>
+      <div id="l2" class="hide"><span class="g">✓</span> Cloned github.com/AnandBhandari1/shotman</div>
+      <div id="l3" class="hide"><span class="g">✓</span> Built and installed /Applications/Shotman.app</div>
+      <div id="l4" class="hide"><span class="g">✓</span> Shotman is running in your menu bar</div>
+    </div>
+  </div>
+</div>
+
+<div id="s6" class="scene clip" data-start="25" data-duration="5" data-track-index="0">
+  <div class="bg"></div>
+  <div class="center">
+    <img id="s6i" src="assets/icon.png" style="width:170px;height:170px;border-radius:38px;margin-bottom:30px" />
+    <h1 id="s6t" style="font-size:120px">Shotman</h1>
+    <div class="url" id="s6u">github.com/AnandBhandari1/shotman</div>
+    <div class="sub" id="s6s">Free and open source for macOS</div>
+  </div>
+</div>
+
+</div>
+<script>
+const tl = gsap.timeline({ paused: true });
+const ease = "power3.out";
+// s1 (0-4)
+tl.from("#s1i",{scale:.8,duration:.7,ease:"back.out(1.6)"},0)
+  .from("#s1t",{y:30,duration:.6,ease},0)
+  .from("#s1s",{y:30,opacity:0,duration:.6,ease},0.9);
+// s2 (4-10)
+tl.from("#desk",{scale:.92,opacity:0,duration:.7,ease},4.1)
+  .from("#bar",{x:80,opacity:0,duration:.6,ease},4.6)
+  .from("#s2c",{y:20,opacity:0,duration:.5,ease},4.8)
+  .fromTo("#cur",{x:1000,y:600},{x:1083,y:722,duration:.9,ease:"power2.inOut"},5.4)
+  .to("#barArea",{backgroundColor:"rgba(255,255,255,.28)",duration:.15},6.3)
+  .to("#cur",{scale:.8,duration:.08,yoyo:true,repeat:1},6.3)
+  .set("#sel",{opacity:1,width:0,height:0},6.5)
+  .to("#cur",{x:300,y:200,duration:.4,ease:"power2.inOut"},6.5)
+  .to("#cur",{x:720,y:460,duration:.9,ease:"power1.inOut"},7.0)
+  .to("#sel",{width:420,height:260,duration:.9,ease:"power1.inOut"},7.0)
+  .to("#flash",{opacity:.9,duration:.08},8.0).to("#flash",{opacity:0,duration:.35},8.08)
+  .to("#sel",{opacity:0,duration:.2},8.1)
+  .to("#toast",{opacity:1,duration:.3},8.2);
+// s3 (10-15)
+tl.from("#s3t",{y:30,opacity:0,duration:.5,ease},10.1)
+  .from(".key",{y:40,opacity:0,duration:.45,stagger:.28,ease},10.5);
+// s4 (15-19)
+tl.from("#s4t",{y:30,opacity:0,duration:.5,ease},15.1)
+  .from(".chip",{scale:.8,opacity:0,duration:.35,stagger:.25,ease:"back.out(1.5)"},15.5);
+// s5 (19-25)
+const txt="Install Shotman on this Mac for me: github.com/AnandBhandari1/shotman";
+const o={n:0};
+tl.from("#s5t",{y:30,opacity:0,duration:.5,ease},19.1)
+  .to(o,{n:txt.length,duration:1.8,ease:"none",onUpdate(){document.getElementById("ty").textContent=txt.slice(0,Math.round(o.n));}},19.6)
+  .to("#l1",{opacity:1,duration:.2},21.6).to("#l2",{opacity:1,duration:.2},22.1)
+  .to("#l3",{opacity:1,duration:.2},22.6).to("#l4",{opacity:1,duration:.2},23.0);
+// s6 (25-30)
+tl.from("#s6i",{scale:.6,opacity:0,duration:.6,ease:"back.out(1.6)"},25.1)
+  .from("#s6t",{y:30,opacity:0,duration:.5,ease},25.4)
+  .from("#s6u",{y:30,opacity:0,duration:.5,ease},25.8)
+  .from("#s6s",{opacity:0,duration:.5,ease},26.3);
+window.__timelines = window.__timelines || {};
+window.__timelines["main"] = tl;
+tl.seek(0);
+</script>
+</body>
+</html>
