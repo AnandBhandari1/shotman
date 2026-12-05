@@ -1,4 +1,5 @@
 import AppKit
+import ShotmanCore
 
 enum PickResult {
     case area(CGRect)
@@ -15,6 +16,8 @@ final class OverlaySession {
     enum Mode { case area, window }
 
     let mode: Mode
+    private let singleDisplay: Bool
+    private let screenFrames: [CGRect]
     private(set) var dragRect: CGRect?
     private(set) var dragScreenFrame: CGRect?
     private(set) var highlight: WindowHit?
@@ -25,9 +28,12 @@ final class OverlaySession {
     private var cursorPushed = false
     private var finished = false
 
-    init(mode: Mode) {
+    init(mode: Mode, singleDisplay: Bool = false) {
         self.mode = mode
-        windows = NSScreen.screens.map { PickerWindow(screen: $0, session: self) }
+        self.singleDisplay = singleDisplay
+        let screens = NSScreen.screens
+        screenFrames = screens.map(\.frame)
+        windows = screens.map { PickerWindow(screen: $0, session: self) }
     }
 
     func run(_ continuation: CheckedContinuation<PickResult?, Never>) {
@@ -69,11 +75,40 @@ final class OverlaySession {
             updateHighlight(at: point)
             return
         }
-        guard let start = dragStart else { return }
-        let target = dragScreenFrame.map { clamp(point, to: $0) } ?? point
-        dragRect = CGRect(x: min(start.x, target.x), y: min(start.y, target.y),
-                          width: abs(target.x - start.x), height: abs(target.y - start.y))
+        guard let start = dragStart, let screen = dragScreenFrame else { return }
+        let frames = singleDisplay ? [screen] : screenFrames
+        let target = frames.map { clamp(point, to: $0) }.min {
+            hypot($0.x - point.x, $0.y - point.y) < hypot($1.x - point.x, $1.y - point.y)
+        } ?? start
+        dragRect = coveredDragRect(from: start, to: target, on: frames)
         redraw()
+    }
+
+    private func coveredDragRect(from start: CGPoint, to target: CGPoint, on frames: [CGRect]) -> CGRect {
+        func rectangle(toX x: CGFloat, y: CGFloat) -> CGRect {
+            CGRect(x: min(start.x, x), y: min(start.y, y), width: abs(x - start.x), height: abs(y - start.y))
+        }
+        let requested = rectangle(toX: target.x, y: target.y)
+        if requested.isEmpty || Capture.isArea(requested, coveredBy: frames) { return requested }
+
+        let xEdges = frames.flatMap { [$0.minX, $0.maxX] }.filter { $0 > requested.minX && $0 < requested.maxX }
+        let yEdges = frames.flatMap { [$0.minY, $0.maxY] }.filter { $0 > requested.minY && $0 < requested.maxY }
+        let xs = [target.x] + Set(xEdges).sorted()
+        let ys = [target.y] + Set(yEdges).sorted()
+        var closest = CGRect(origin: start, size: .zero)
+        var distance = CGFloat.infinity
+        for x in xs {
+            for y in ys {
+                let offset = hypot(x - target.x, y - target.y)
+                let candidate = rectangle(toX: x, y: y)
+                if offset < distance, candidate.width >= 1, candidate.height >= 1,
+                   Capture.isArea(candidate, coveredBy: frames) {
+                    closest = candidate
+                    distance = offset
+                }
+            }
+        }
+        return closest
     }
 
     func mouseUp(at point: CGPoint) {
@@ -84,7 +119,9 @@ final class OverlaySession {
                 finish(nil)
                 return
             }
-            finish(.area(topLeftRect(rect)))
+            let area = topLeftRect(rect)
+            let currentFrames = NSScreen.screens.map { topLeftRect($0.frame) }
+            finish(Capture.isArea(area, coveredBy: currentFrames) ? .area(area) : nil)
         case .window:
             if let hit = windowUnder(point) {
                 finish(.window(hit.id))
@@ -108,6 +145,12 @@ final class OverlaySession {
         for window in windows {
             window.contentView?.needsDisplay = true
         }
+    }
+
+    var sizeLabelScreen: CGRect? {
+        guard let rect = dragRect else { return nil }
+        if let start = dragScreenFrame, !rect.intersection(start).isEmpty { return start }
+        return screenFrames.first { !rect.intersection($0).isEmpty }
     }
 
     func finish(_ result: PickResult?) {
@@ -225,8 +268,9 @@ final class OverlayView: NSView {
             context.restoreGState()
         }
         NSColor.white.setStroke()
-        NSBezierPath(rect: visible.insetBy(dx: 0.5, dy: 0.5)).stroke()
-        if session.mode == .area, let drag = session.dragRect, session.dragScreenFrame == screenFrame {
+        let outline = session.mode == .area ? local : visible
+        NSBezierPath(rect: outline.insetBy(dx: 0.5, dy: 0.5)).stroke()
+        if session.mode == .area, let drag = session.dragRect, session.sizeLabelScreen == screenFrame {
             drawSizeLabel(for: visible, of: drag)
         }
     }

@@ -1,12 +1,16 @@
 import AppKit
-import Carbon
 import ShotmanCore
 
 @MainActor
 final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var lastShot: URL?
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+    private let hotKeys: HotKeys
+    private var hotKeySettings: HotKeySettings?
+    private var captureItems: [HotKeyAction: NSMenuItem] = [:]
+    private var autoCopyItem: NSMenuItem!
+    private var editorItem: NSMenuItem!
     private var micItem: NSMenuItem!
     private var sysItem: NSMenuItem!
     private var fpsItem: NSMenuItem!
@@ -22,56 +26,85 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     private var terminatePending = false
     private var pendingStartError: Error?
 
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        self.hotKeys = HotKeys(defaults: defaults)
+        super.init()
+    }
+
     func start() {
         setIcon(recording: false)
         let menu = NSMenu()
         menu.autoenablesItems = true
-        let keys = ["1", "2", "3", "4", "5", "6"]
-        let titles = ["Screenshot Full Screen", "Screenshot Window", "Screenshot Area",
-                      "Record Full Screen", "Record Window", "Record Area"]
-        let selectors: [Selector] = [#selector(shotFull), #selector(shotWindow), #selector(shotArea),
-                                     #selector(recordFull), #selector(recordWindow), #selector(recordArea)]
-        for i in 0..<6 {
-            if i == 3 { menu.addItem(.separator()) }
-            menu.addItem(item(titles[i], selectors[i], key: keys[i]))
+        for action in HotKeyAction.allCases {
+            if action == .recordFull { menu.addItem(.separator()) }
+            let selector: Selector = switch action {
+            case .shotFull: #selector(shotFull)
+            case .shotWindow: #selector(shotWindow)
+            case .shotArea: #selector(shotArea)
+            case .shotLastArea: #selector(shotLastArea)
+            case .recordFull: #selector(recordFull)
+            case .recordWindow: #selector(recordWindow)
+            case .recordArea: #selector(recordArea)
+            case .recordLastArea: #selector(recordLastArea)
+            case .showToolbar: #selector(toggleToolbar)
+            case .stopRecording: #selector(stopRecording)
+            }
+            let entry = item(action.title, selector)
+            captureItems[action] = entry
+            menu.addItem(entry)
         }
-        menu.addItem(item("Stop Recording", #selector(stopRecording), key: "0"))
         menu.addItem(.separator())
-        micItem = item("Record Microphone", #selector(toggleMic), key: "")
-        sysItem = item("Record System Sound", #selector(toggleSys), key: "")
-        fpsItem = item("60 fps", #selector(toggleFps), key: "")
-        previewItem = item("Open Window After Capture", #selector(togglePreview), key: "")
-        cursorItem = item("Show Cursor in Video", #selector(toggleCursor), key: "")
-        delayItem = item("Delay 3 Seconds", #selector(toggleDelay), key: "")
-        [micItem, sysItem, fpsItem, previewItem, cursorItem, delayItem].forEach { menu.addItem($0!) }
+        micItem = item("Record Microphone", #selector(toggleMic))
+        sysItem = item("Record System Sound", #selector(toggleSys))
+        fpsItem = item("60 fps", #selector(toggleFps))
+        previewItem = item("Open Window After Capture", #selector(togglePreview))
+        editorItem = item("Open Editor After Screenshot", #selector(toggleEditor))
+        autoCopyItem = item("Auto Copy Image", #selector(toggleAutoCopy))
+        cursorItem = item("Show Cursor in Video", #selector(toggleCursor))
+        delayItem = item("Delay 3 Seconds", #selector(toggleDelay))
+        [micItem, sysItem, fpsItem, autoCopyItem, editorItem, previewItem, cursorItem, delayItem].forEach { menu.addItem($0!) }
         menu.addItem(.separator())
-        menu.addItem(item("Edit Last Shot", #selector(editLast), key: ""))
+        menu.addItem(item("Hotkeys…", #selector(openHotkeys)))
+        menu.addItem(item("Edit Last Shot", #selector(editLast)))
         let recent = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
         recent.submenu = recentMenu
         recentMenu.delegate = self
         menu.addItem(recent)
-        menu.addItem(item("Open Captures Folder", #selector(openFolder), key: ""))
-        menu.addItem(item("Quit", #selector(quit), key: "q", plain: true))
+        menu.addItem(item("Open Captures Folder", #selector(openFolder)))
+        menu.addItem(item("Quit", #selector(quit), key: "q"))
         statusItem.menu = menu
         updateToggles()
 
-        let mods = controlKey | optionKey | cmdKey
-        let codes = [kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6]
-        let actions: [() -> Void] = [
-            { [weak self] in self?.stopRecording() }, { [weak self] in self?.shotFull() },
-            { [weak self] in self?.shotWindow() }, { [weak self] in self?.shotArea() },
-            { [weak self] in self?.recordFull() }, { [weak self] in self?.recordWindow() },
-            { [weak self] in self?.recordArea() },
-        ]
-        for (i, code) in codes.enumerated() {
-            HotKeys.register(id: UInt32(i + 1), keyCode: code, modifiers: mods, action: actions[i])
+        hotKeys.onPress = { [weak self] action in
+            guard let self, self.hotKeySettings?.receiveRegisteredShortcut(action) != true,
+                  let entry = self.captureItems[action], let selector = entry.action,
+                  self.validateMenuItem(entry) else { return }
+            NSApp.sendAction(selector, to: self, from: entry)
+        }
+        hotKeys.onChange = { [weak self] in
+            guard let self else { return }
+            for (action, entry) in self.captureItems { self.hotKeys.update(entry, for: action) }
+            self.hotKeySettings?.refresh()
+        }
+        hotKeys.start()
+        if defaults.object(forKey: "showCaptureBar") as? Bool ?? true {
+            toolbar.show()
+            updateToggles()
         }
     }
 
-    private func item(_ title: String, _ sel: Selector, key: String, plain: Bool = false) -> NSMenuItem {
+    @objc private func openHotkeys() {
+        let settings = hotKeySettings ?? HotKeySettings(keys: hotKeys)
+        hotKeySettings = settings
+        NSApp.activate(ignoringOtherApps: true)
+        settings.showWindow(nil)
+        settings.window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func item(_ title: String, _ sel: Selector, key: String = "") -> NSMenuItem {
         let it = NSMenuItem(title: title, action: sel, keyEquivalent: key)
         it.target = self
-        if !key.isEmpty && !plain { it.keyEquivalentModifierMask = [.control, .option, .command] }
         return it
     }
 
@@ -91,16 +124,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         micItem.state = defaults.bool(forKey: "recordMic") ? .on : .off
         sysItem.state = defaults.bool(forKey: "recordSystemAudio") ? .on : .off
         fpsItem.state = defaults.bool(forKey: "fps60") ? .on : .off
+        autoCopyItem.state = autoCopyImage ? .on : .off
+        editorItem.state = defaults.bool(forKey: "openEditorAfterScreenshot") ? .on : .off
         previewItem.state = openWindowAfterCapture ? .on : .off
         cursorItem.state = showCursor ? .on : .off
         delayItem.state = defaults.bool(forKey: "delay3") ? .on : .off
+        captureItems[.showToolbar]?.state = toolbar.isVisible ? .on : .off
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(shotLastArea) || menuItem.action == #selector(recordLastArea) {
+            if menuItem.action == #selector(recordLastArea), sessionState != .idle { return false }
+            return lastArea != nil
+        }
         if menuItem.action == #selector(stopRecording) {
             return sessionState == .starting || sessionState == .recording
         }
-        if [#selector(recordFull), #selector(recordWindow), #selector(recordArea)].contains(menuItem.action) {
+        if [#selector(recordFull), #selector(recordWindow), #selector(recordArea), #selector(recordLastArea)].contains(menuItem.action) {
             return sessionState == .idle
         }
         return true
@@ -119,6 +159,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         updateToggles()
     }
     @objc private func toggleDelay() { toggle("delay3") }
+    @objc private func toggleEditor() { toggle("openEditorAfterScreenshot") }
+    @objc private func toggleAutoCopy() {
+        defaults.set(!autoCopyImage, forKey: "autoCopyImage")
+        updateToggles()
+    }
+
+    private var autoCopyImage: Bool { defaults.object(forKey: "autoCopyImage") as? Bool ?? true }
+
     @objc private func togglePreview() {
         defaults.set(!openWindowAfterCapture, forKey: "openWindowAfterCapture")
         updateToggles()
@@ -148,8 +196,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     }
 
     private func finished(_ url: URL) {
-        Output.copyToClipboard(fileURL: url)
-        if openWindowAfterCapture { PreviewWindow.show(url: url) }
+        let isImage = url.pathExtension.lowercased() == "png"
+        if !isImage || autoCopyImage { Output.copyToClipboard(fileURL: url) }
+        if isImage && defaults.bool(forKey: "openEditorAfterScreenshot") {
+            Editor.open(url: url)
+        } else if openWindowAfterCapture {
+            PreviewWindow.show(url: url)
+        }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -182,9 +235,88 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     @objc private func shotFull() { shoot { .fullScreen(displayID: self.pointerDisplay()) } }
     @objc private func shotWindow() { shoot { await Picker.pickWindow().map { .window(id: $0) } } }
     @objc private func shotArea() { shoot { await Picker.pickArea().map { .area($0) } } }
+    @objc private func shotLastArea() {
+        guard let rect = lastArea else { return }
+        shoot { .area(rect) }
+    }
+
+    private var lastArea: CGRect? {
+        guard let saved = defaults.dictionary(forKey: "lastCaptureArea"),
+              let display = saved["display"] as? UInt32,
+              let value = saved["rect"] as? String, CGDisplayIsActive(display) != 0 else { return nil }
+        let bounds = CGDisplayBounds(display)
+        let rect = NSRectFromString(value).offsetBy(dx: bounds.minX, dy: bounds.minY)
+        guard rect.size.width >= 1, rect.size.height >= 1 else { return nil }
+        if let layout = saved["layout"] as? [String: String] {
+            let frames = displayFrames(for: rect)
+            guard frames.count == layout.count, Capture.isArea(rect, coveredBy: Array(frames.values)) else { return nil }
+            let matches = frames.allSatisfy { id, frame in
+                guard let value = layout[id] else { return false }
+                let savedFrame = NSRectFromString(value)
+                let relative = frame.offsetBy(dx: -rect.minX, dy: -rect.minY)
+                let epsilon: CGFloat = 0.001
+                return abs(relative.origin.x - savedFrame.origin.x) <= epsilon &&
+                    abs(relative.origin.y - savedFrame.origin.y) <= epsilon &&
+                    abs(relative.width - savedFrame.width) <= epsilon && abs(relative.height - savedFrame.height) <= epsilon
+            }
+            return matches ? rect : nil
+        }
+        return bounds.contains(rect) ? rect : nil
+    }
+
+    private func rememberArea(_ target: CaptureTarget) {
+        guard case .area(let rect) = target else { return }
+        let frames = displayFrames(for: rect)
+        guard let display = frames.keys.compactMap({ UInt32($0) }).min() else { return }
+        let bounds = CGDisplayBounds(display)
+        let local = rect.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+        var saved: [String: Any] = ["display": display, "rect": NSStringFromRect(local)]
+        if !bounds.contains(rect) {
+            saved["layout"] = frames.mapValues { NSStringFromRect($0.offsetBy(dx: -rect.minX, dy: -rect.minY)) }
+        }
+        defaults.set(saved, forKey: "lastCaptureArea")
+    }
+
+    private func displayFrames(for rect: CGRect) -> [String: CGRect] {
+        var frames: [String: CGRect] = [:]
+        for screen in NSScreen.screens {
+            guard let display = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+            else { continue }
+            let bounds = CGDisplayBounds(display)
+            if !bounds.intersection(rect).isEmpty {
+                frames[String(display)] = bounds
+            }
+        }
+        return frames
+    }
+
     @objc private func recordFull() { record { .fullScreen(displayID: self.pointerDisplay()) } }
     @objc private func recordWindow() { record { await Picker.pickWindow().map { .window(id: $0) } } }
-    @objc private func recordArea() { record { await Picker.pickArea().map { .area($0) } } }
+    private lazy var toolbar: CaptureToolbar = CaptureToolbar(
+        perform: { [weak self] action in
+            guard let self, let entry = self.captureItems[action], let selector = entry.action else { return }
+            // Let the bar leave the screen before the picker or capture starts.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                NSApp.sendAction(selector, to: self, from: entry)
+                self.toolbar.refresh()
+            }
+        },
+        isEnabled: { [weak self] action in
+            guard let self, let entry = self.captureItems[action] else { return false }
+            return self.validateMenuItem(entry)
+        })
+
+    @objc private func toggleToolbar() {
+        toolbar.toggle()
+        defaults.set(toolbar.isVisible, forKey: "showCaptureBar")
+        updateToggles()
+    }
+
+    @objc private func recordLastArea() {
+        guard let rect = lastArea else { return }
+        record { .area(rect) }
+    }
+    @objc private func recordArea() { record { await Picker.pickArea(singleDisplay: true).map { .area($0) } } }
 
     private func ensureScreenAccess() -> Bool {
         if Permission.hasScreenAccess { return true }
@@ -213,6 +345,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             await countdown()
             do {
                 let url = try await Capture.screenshot(t, to: nil)
+                rememberArea(t)
                 lastShot = url
                 finished(url)
             } catch { showError(error) }
@@ -241,6 +374,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             }
             do {
                 try await rec.start()
+                rememberArea(t)
                 guard activeRecorder === rec, sessionState == .starting else { return }
                 if stopRequested {
                     await finish(rec)

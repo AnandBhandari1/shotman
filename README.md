@@ -1,45 +1,94 @@
+<p align="center"><img src="Resources/icon/AppIcon-1024.png" width="128" alt="Shotman"></p>
+
 # Shotman
 
-Shotman is a small macOS menu bar app for screenshots and screen recordings, with a command line tool (`shotman`) for scripts and agents. Both use one shared Swift library, ShotmanCore.
+Shotman is a lean Mac app for screenshots and screen recordings. It lives in the menu bar. It has no Dock icon and no main window. It also has a command line tool, `shotman`, that prints JSON, so scripts and AI agents can use it.
+
+No account, no cloud, no network access.
+
+## Features
+
+- Screenshot of the full screen, one window, or a dragged area. Saved as PNG.
+- Screen recording of the full screen, one window, or an area. Saved as MP4 (H.264), 30 fps or 60 fps.
+- Optional microphone and system sound in recordings. Both are off by default.
+- A red border shows the recorded area, with a Stop button and a timer. The border is not in the video.
+- Option to show or hide the mouse cursor in videos.
+- Optional 3 second delay before a shot or recording.
+- Shotman's own windows never appear in a capture.
+- Files go to `~/Pictures/Shotman` and are copied to the clipboard. File names are unique, so nothing is replaced.
+- A small window after each capture: Edit, Copy, Show in Finder for shots, and a video player for recordings. You can turn it off.
+- A simple editor for the last shot: arrow, box, text and blur.
+- Open Recent (last 5 files) and Open Captures Folder in the menu.
+- Command line tool with JSON output and fixed error codes.
 
 ## Requirements
 
-- macOS 14 or later
-- Swift 5.10 or later (Xcode or Command Line Tools)
-- Screen & System Audio Recording permission for Shotman (and for your terminal when you use the CLI)
-- Microphone permission only when you record the microphone
+- macOS 14 (Sonoma) or later, Apple Silicon or Intel.
+- To build from source: Swift 5.10 or later (Xcode or Command Line Tools).
 
-## Build
+## Install from the zip
+
+1. Download `Shotman.zip` from the Releases page and unzip it.
+2. Move `Shotman.app` to `/Applications`.
+3. The app is not signed by Apple. The first time, right-click `Shotman.app` and choose Open, then click Open again.
+4. Take a screenshot. macOS asks for Screen Recording permission. Allow it in System Settings > Privacy & Security > Screen & System Audio Recording, then quit and open Shotman again.
+
+## Install (for people and AI agents)
+
+There is no prebuilt download. Shotman is built on your own Mac, which also avoids the "Apple cannot check it" warning for downloaded apps. An AI agent can run these steps for you. Needs macOS 14+ and Xcode or Command Line Tools (`xcode-select --install`).
 
 ```
+git clone https://github.com/AnandBhandari1/shotman.git
+cd shotman
+scripts/build-app.sh --install
+```
+
+This builds the app, copies it to `/Applications/Shotman.app` and opens it. To also install the command line tool:
+
+```
+sudo cp build/shotman /usr/local/bin/shotman
+```
+
+Then allow Shotman under System Settings > Privacy & Security > Screen & System Audio Recording, and quit and reopen it. To update, run `git pull` and the same `scripts/build-app.sh --install` again.
+
+## Build from source
+
+```
+git clone <repo-url>
+cd shotman
 swift build
 scripts/build-app.sh
 ```
 
-`scripts/build-app.sh` makes a release build and writes `build/Shotman.app` and `build/shotman`, both ad-hoc signed.
+`scripts/build-app.sh` makes a release build and writes `build/Shotman.app` and `build/shotman` (ad-hoc signed).
 
 - `scripts/build-app.sh --bump` raises the patch version in `VERSION` first.
 - `scripts/build-app.sh --bump --install` also replaces `/Applications/Shotman.app` and starts it.
 
-## Menu bar app
+Start the app with `open build/Shotman.app`.
 
-Start it with `open /Applications/Shotman.app` or `open build/Shotman.app`. It has no Dock icon.
+## Hotkeys
 
-Hotkeys (Control + Option + Command):
+Print Screen (sent as F13 on PC keyboards) is built in. Recording hotkeys use Control + Option + Command. Change any hotkey in the menu under Hotkeys…, which also has Reset to Defaults.
 
-- 1: screenshot full screen
-- 2: screenshot window
-- 3: screenshot area
-- 4: record full screen
-- 5: record window
-- 6: record area
-- 0: stop recording
+- Print Screen: screenshot full screen
+- Option+Print Screen: screenshot window
+- Ctrl+Option+Cmd+B: show or hide the capture bar (a floating bar of buttons at the bottom of the screen)
+- F10: screenshot area (one press)
+- F9: screenshot the last area again
+- Shift+F10: record area
+- Shift+F9: record the last area again
 
-The menu also has switches for microphone, system sound, 60 fps and the window after capture, plus Edit Last Shot, Open Recent and Open Captures Folder.
+On a Mac keyboard, F-keys act as media keys unless you hold fn or turn on "Use F1, F2, etc. keys as standard function keys" in System Settings > Keyboard.
 
-Captures are saved to `~/Pictures/Shotman` and copied to the clipboard.
+- Ctrl+Option+Cmd+4: record full screen
+- Ctrl+Option+Cmd+5: record window
+- Ctrl+Option+Cmd+6: record area
+- Ctrl+Option+Cmd+0: stop recording
 
 ## Command line
+
+The CLI never opens windows. Every command prints one JSON object.
 
 ```
 shotman shot [--area x,y,w,h | --window <id> | --display <id>] [--delay s] [--out file.png] [--overwrite]
@@ -50,13 +99,49 @@ shotman version
 shotman help
 ```
 
-Output is JSON. Errors are JSON with `"ok": false` and a non-zero exit code.
+Every command has `--help`. Without `--out`, files go to `~/Pictures/Shotman`. Ctrl-C or SIGTERM stops a recording and keeps the file.
+
+Examples:
+
+```
+$ shotman shot --out shot.png
+{"ok":true,"path":"/path/to/shot.png"}
+
+$ shotman record --duration 5 --out clip.mp4
+{"ok":true,"path":"/path/to/clip.mp4","duration":5}
+
+$ shotman list-displays
+{"ok":true,"displays":[{"id":1,"x":0,"y":0,"width":1512,"height":982,"scale":2,"main":true}]}
+
+$ shotman list-windows
+{"ok":true,"windows":[{"id":123,"app":"Safari","title":"Start Page","x":0,"y":38,"width":1200,"height":800}]}
+
+$ shotman shot --window 999999
+{"ok":false,"code":"window_not_found","error":"window not found: 999999"}
+```
+
+Exit codes:
+
+- 0: ok
+- 64: bad input or file already exists (`bad_argument`, `file_exists`)
+- 2: no screen permission (`permission_denied`)
+- 3: display or window not found (`no_display`, `display_not_found`, `window_not_found`)
+- 1: other error (`write_failed`, `recording_failed`)
+
+## Permissions
+
+- Screen & System Audio Recording: needed for all shots and recordings.
+- Microphone: only when you record the microphone.
+- When you run the `shotman` CLI from a terminal, macOS asks for permission for that terminal app.
 
 ## Project layout
 
 - `Sources/ShotmanCore`: capture, recording, output and permission code
 - `Sources/ShotmanApp`: menu bar app, area and window picker, preview window, editor
 - `Sources/shotman`: command line tool
-- `Resources/Info.plist`: app bundle template
+- `Resources/`: app bundle template and icon
 - `scripts/build-app.sh`: build, sign and install script
-- `VERSION`: app version
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,6 @@
+.build*/
+build/
+.briefs/
+graft/
+docs/
+.DS_Store

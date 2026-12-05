@@ -64,8 +64,10 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
     private let colorWell: NSColorWell
     private let undoButton: NSButton
     private let saveButton: NSButton
+    private let copyButton: NSButton
     private let onClose: (EditorWindowController) -> Void
     private var savedResetTask: Task<Void, Never>?
+    private var copiedResetTask: Task<Void, Never>?
 
     init(url: URL, image: CGImage, onClose: @escaping (EditorWindowController) -> Void) {
         self.url = url
@@ -86,6 +88,9 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         self.saveButton = NSButton(title: "Save", target: nil, action: nil)
         self.saveButton.bezelStyle = .rounded
 
+        self.copyButton = NSButton(title: "Copy Image", target: nil, action: nil)
+        self.copyButton.bezelStyle = .rounded
+
         let toolbarHeight: CGFloat = 44
         let screenFrame = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1280, height: 800)
         let backingScale = NSScreen.main?.backingScaleFactor ?? 2.0
@@ -97,7 +102,7 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         let contentRect = CGRect(
             x: 0,
             y: 0,
-            width: max(520, logicalW * fit + 24),
+            width: max(620, logicalW * fit + 24),
             height: max(360, logicalH * fit + 24 + toolbarHeight)
         )
 
@@ -111,7 +116,7 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         super.init()
 
         window.title = url.lastPathComponent
-        window.minSize = NSSize(width: 480, height: 320)
+        window.minSize = NSSize(width: 620, height: 320)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
@@ -124,6 +129,8 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         undoButton.action = #selector(undoAction)
         saveButton.target = self
         saveButton.action = #selector(saveAction)
+        copyButton.target = self
+        copyButton.action = #selector(copyAction)
 
         canvas.onChange = { [weak self] in
             self?.updateButtons()
@@ -147,7 +154,7 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let stack = NSStackView(views: [toolControl, colorWell, spacer, undoButton, saveButton])
+        let stack = NSStackView(views: [toolControl, colorWell, spacer, undoButton, copyButton, saveButton])
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = 10
@@ -222,6 +229,17 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         }
     }
 
+    @objc private func copyAction() {
+        canvas.commitActiveText()
+        copiedResetTask?.cancel()
+        copyButton.title = Output.copyImage(canvas.renderedImage) ? "Copied" : "Copy Failed"
+        copiedResetTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            self?.copyButton.title = "Copy Image"
+        }
+    }
+
     private func flashSaved() {
         savedResetTask?.cancel()
         saveButton.title = "Saved"
@@ -234,6 +252,7 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         savedResetTask?.cancel()
+        copiedResetTask?.cancel()
         onClose(self)
     }
 }

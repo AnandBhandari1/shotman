@@ -2,8 +2,8 @@ import AppKit
 
 @MainActor
 enum Picker {
-    static func pickArea() async -> CGRect? {
-        let session = OverlaySession(mode: .area)
+    static func pickArea(singleDisplay: Bool = false) async -> CGRect? {
+        let session = OverlaySession(mode: .area, singleDisplay: singleDisplay)
         let result = await withCheckedContinuation { continuation in
             session.run(continuation)
         }

@@ -4,7 +4,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 public enum Output {
-    public static let version = "0.1.6"
+    public static let version = "0.1.11"
 
     public static var defaultDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Shotman", isDirectory: true)
@@ -89,14 +89,25 @@ public enum Output {
         return try create(dest)
     }
 
-    public static func copyToClipboard(fileURL: URL) {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        var items: [NSPasteboardWriting] = [fileURL as NSURL]
-        if fileURL.pathExtension.lowercased() == "png", let img = NSImage(contentsOf: fileURL) {
-            items.insert(img, at: 0)
+    @discardableResult
+    public static func copyToClipboard(fileURL: URL, to pasteboard: NSPasteboard = .general) -> Bool {
+        if fileURL.pathExtension.lowercased() == "png" {
+            guard let png = try? Data(contentsOf: fileURL) else { return false }
+            return copyPNG(png, to: pasteboard)
         }
-        pb.writeObjects(items)
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([fileURL as NSURL])
+    }
+
+    public static func copyImage(_ image: CGImage, to pasteboard: NSPasteboard = .general) -> Bool {
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else { return false }
+        return copyPNG(png, to: pasteboard)
+    }
+
+    private static func copyPNG(_ data: Data, to pasteboard: NSPasteboard) -> Bool {
+        pasteboard.clearContents()
+        return pasteboard.setData(data, forType: .png)
     }
 
     public static func latestShot() -> URL? {
