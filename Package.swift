@@ -13,5 +13,6 @@ let package = Package(
         .target(name: "ShotmanCore"),
         .executableTarget(name: "shotman", dependencies: ["ShotmanCore"]),
         .executableTarget(name: "ShotmanApp", dependencies: ["ShotmanCore"]),
+        .testTarget(name: "ShotmanCoreTests", dependencies: ["ShotmanCore"]),
     ]
 )

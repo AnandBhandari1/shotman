@@ -4,7 +4,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 public enum Output {
-    public static let version = "0.1.13"
+    public static let version = "0.1.14"
 
     public static var defaultDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Shotman", isDirectory: true)
@@ -63,6 +63,9 @@ public enum Output {
             }
             CGImageDestinationAddImage(destination, image, nil)
             guard CGImageDestinationFinalize(destination) else { throw ShotmanError.writeFailed(dest.path) }
+            writeTarget.withUnsafeFileSystemRepresentation { path in
+                if let path { _ = Darwin.chmod(path, 0o600) }
+            }
             if atomicReplace {
                 let renamed = writeTarget.withUnsafeFileSystemRepresentation { src in
                     dest.withUnsafeFileSystemRepresentation { dst in

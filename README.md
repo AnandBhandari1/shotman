@@ -54,30 +54,24 @@ No account, no cloud, no network access.
 - macOS 14 (Sonoma) or later, Apple Silicon or Intel.
 - To build from source: Swift 5.10 or later (Xcode or Command Line Tools).
 
-## Install from the zip
-
-1. Download `Shotman.zip` from the Releases page and unzip it.
-2. Move `Shotman.app` to `/Applications`.
-3. The app is not signed by Apple. The first time, right-click `Shotman.app` and choose Open, then click Open again.
-4. Take a screenshot. macOS asks for Screen Recording permission. Allow it in System Settings > Privacy & Security > Screen & System Audio Recording, then quit and open Shotman again.
-
 ## Download
 
-Get `Shotman-<version>.dmg` from the [latest release](https://github.com/AnandBhandari1/shotman/releases/latest), open it and drag Shotman to Applications. It is for Apple Silicon Macs (macOS 14 or later). Intel Macs: use the agent prompt above or build from source.
+Get `Shotman-<version>.dmg` from the [latest release](https://github.com/AnandBhandari1/shotman/releases/latest), open it, and drag Shotman to Applications. It is a universal build for Apple Silicon and Intel Macs (macOS 14 or later).
 
-The app is not notarized by Apple yet, so the first time, right-click Shotman in Applications, choose Open, then Open again. If macOS still blocks it, run `xattr -cr /Applications/Shotman.app`. This turns off the macOS download check for the app, so do it only for a DMG you downloaded from this repository's Releases page.
+The app is not notarized by Apple yet, so the first time, right-click Shotman in Applications, choose Open, then Open again. If macOS still blocks it, run `xattr -cr /Applications/Shotman.app` (only on a DMG downloaded from this repository's Releases page, after verifying its SHA-256 checksum). See [SECURITY.md](SECURITY.md) for privacy details and checksum verification.
 
 ## Build from source
 
 ```
-git clone <repo-url>
+git clone https://github.com/AnandBhandari1/shotman.git
 cd shotman
-swift build
+swift test
 scripts/build-app.sh
 ```
 
 `scripts/build-app.sh` makes a release build and writes `build/Shotman.app` and `build/shotman` (ad-hoc signed).
 
+- `scripts/build-app.sh --universal` builds a universal binary (Apple Silicon + Intel).
 - `scripts/build-app.sh --bump` raises the patch version in `VERSION` first.
 - `scripts/build-app.sh --bump --install` also replaces `/Applications/Shotman.app` and starts it.
 

@@ -8,6 +8,8 @@
     <string>Shotman</string>
     <key>CFBundleExecutable</key>
     <string>Shotman</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.anand.shotman</string>
     <key>CFBundlePackageType</key>

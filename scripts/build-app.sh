@@ -10,19 +10,29 @@ if [[ " $* " == *" --bump "* ]]; then
 fi
 
 VERSION=$(tr -d '[:space:]' < VERSION)
-echo "Building Shotman $VERSION"
+UNIVERSAL=0
+if [[ " $* " == *" --universal "* ]]; then
+    UNIVERSAL=1
+fi
+echo "Building Shotman $VERSION$([ "$UNIVERSAL" = "1" ] && echo " (universal)" || true)"
 
-perl -e 'alarm 300; exec @ARGV' swift build -c release --scratch-path .build
-BIN=$(swift build -c release --scratch-path .build --show-bin-path)
+if [ "$UNIVERSAL" = "1" ]; then
+    perl -e 'alarm 600; exec @ARGV' swift build -c release --arch arm64 --arch x86_64 --scratch-path .build
+    BIN=$(swift build -c release --arch arm64 --arch x86_64 --scratch-path .build --show-bin-path)
+else
+    perl -e 'alarm 300; exec @ARGV' swift build -c release --scratch-path .build
+    BIN=$(swift build -c release --scratch-path .build --show-bin-path)
+fi
 
 APP=build/Shotman.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/ShotmanApp" "$APP/Contents/MacOS/Shotman"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 sed "s/__VERSION__/$VERSION/g" Resources/Info.plist > "$APP/Contents/Info.plist"
-codesign --force --deep -s - -i com.anand.shotman --options runtime --entitlements Resources/Shotman.entitlements "$APP"
+codesign --force --deep -s - -i com.anand.shotman -r='designated => identifier "com.anand.shotman"' "$APP"
 cp "$BIN/shotman" build/shotman
-codesign --force -s - -i com.anand.shotman.cli --options runtime --entitlements Resources/Shotman.entitlements build/shotman
+codesign --force -s - -i com.anand.shotman.cli -r='designated => identifier "com.anand.shotman.cli"' build/shotman
 
 echo "Done: $APP and build/shotman"
 
