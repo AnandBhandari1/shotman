@@ -59,6 +59,12 @@ No account, no cloud, no network access.
 3. The app is not signed by Apple. The first time, right-click `Shotman.app` and choose Open, then click Open again.
 4. Take a screenshot. macOS asks for Screen Recording permission. Allow it in System Settings > Privacy & Security > Screen & System Audio Recording, then quit and open Shotman again.
 
+## Download
+
+Get `Shotman-<version>.dmg` from the [latest release](https://github.com/AnandBhandari1/shotman/releases/latest), open it and drag Shotman to Applications. It is for Apple Silicon Macs (macOS 14 or later). Intel Macs: use the agent prompt above or build from source.
+
+The app is not notarized by Apple yet, so the first time, right-click Shotman in Applications, choose Open, then Open again. If macOS still blocks it, run `xattr -cr /Applications/Shotman.app`.
+
 ## Build from source
 
 ```
