@@ -20,9 +20,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/ShotmanApp" "$APP/Contents/MacOS/Shotman"
 sed "s/__VERSION__/$VERSION/g" Resources/Info.plist > "$APP/Contents/Info.plist"
-codesign --force --deep -s - -i com.anand.shotman -r='designated => identifier "com.anand.shotman"' "$APP"
+codesign --force --deep -s - -i com.anand.shotman --options runtime --entitlements Resources/Shotman.entitlements "$APP"
 cp "$BIN/shotman" build/shotman
-codesign --force -s - -i com.anand.shotman.cli -r='designated => identifier "com.anand.shotman.cli"' build/shotman
+codesign --force -s - -i com.anand.shotman.cli --options runtime --entitlements Resources/Shotman.entitlements build/shotman
 
 echo "Done: $APP and build/shotman"
 

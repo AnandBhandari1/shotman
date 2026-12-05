@@ -41,7 +41,7 @@ enum EditorRenderer {
         )
     }
 
-    static func render(base: CGImage, annotations: [Annotation]) -> CGImage {
+    static func render(base: CGImage, annotations: [Annotation]) -> CGImage? {
         guard !annotations.isEmpty else { return base }
         let width = base.width
         let height = base.height
@@ -66,7 +66,7 @@ enum EditorRenderer {
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: bitmapInfo
         ) else {
-            return base
+            return nil
         }
 
         ctx.interpolationQuality = .high
@@ -75,7 +75,6 @@ enum EditorRenderer {
         for annotation in annotations {
             switch annotation {
             case .blur(let rect, let scale):
-                guard let snapshot = ctx.makeImage() else { continue }
                 let ciRect = CGRect(
                     x: rect.origin.x,
                     y: CGFloat(height) - rect.maxY,
@@ -83,6 +82,10 @@ enum EditorRenderer {
                     height: rect.height
                 ).intersection(fullRect).integral
                 guard !ciRect.isEmpty else { continue }
+                guard let snapshot = ctx.makeImage() else {
+                    fillBlack(ciRect, in: ctx)
+                    continue
+                }
                 let cropped = CIImage(cgImage: snapshot).cropped(to: ciRect).clampedToExtent()
                 let pixelated = cropped.applyingFilter(
                     "CIPixellate",
@@ -93,14 +96,15 @@ enum EditorRenderer {
                 ).cropped(to: ciRect)
                 if let blurred = ciContext.createCGImage(pixelated, from: ciRect) {
                     ctx.draw(blurred, in: ciRect)
+                } else {
+                    fillBlack(ciRect, in: ctx)
                 }
 
             case .redact(let rect):
                 ctx.saveGState()
                 ctx.translateBy(x: 0, y: CGFloat(height))
                 ctx.scaleBy(x: 1, y: -1)
-                ctx.setFillColor(NSColor.black.cgColor)
-                ctx.fill(rect)
+                fillBlack(rect.integral, in: ctx)
                 ctx.restoreGState()
 
             case .box(let rect, let color, let lineWidth):
@@ -129,7 +133,14 @@ enum EditorRenderer {
             }
         }
 
-        return ctx.makeImage() ?? base
+        return ctx.makeImage()
+    }
+
+    private static func fillBlack(_ rect: CGRect, in ctx: CGContext) {
+        ctx.saveGState()
+        ctx.setFillColor(NSColor.black.cgColor)
+        ctx.fill(rect)
+        ctx.restoreGState()
     }
 
     static func drawBox(in ctx: CGContext, rect: CGRect, color: NSColor, lineWidth: CGFloat) {

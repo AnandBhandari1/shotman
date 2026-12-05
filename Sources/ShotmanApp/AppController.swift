@@ -197,7 +197,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
 
     private func finished(_ url: URL) {
         let isImage = url.pathExtension.lowercased() == "png"
-        if !isImage || autoCopyImage { Output.copyToClipboard(fileURL: url) }
+        if !isImage || autoCopyImage { Output.copyToClipboard(fileURL: url, localOnly: true) }
         if isImage && defaults.bool(forKey: "openEditorAfterScreenshot") {
             Editor.open(url: url)
         } else if openWindowAfterCapture {
@@ -357,16 +357,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         Task { @MainActor in
             guard sessionState == .idle, let t = await target() else { return }
             sessionState = .starting
+            stopRequested = false
             setIcon(recording: true)
             await countdown()
             guard sessionState == .starting, activeRecorder == nil else { return }
+            if stopRequested {
+                stopRequested = false
+                sessionState = .idle
+                setIcon(recording: false)
+                maybeReplyTerminate()
+                return
+            }
             let opts = RecordOptions(target: t, fps: defaults.bool(forKey: "fps60") ? 60 : 30,
                                      mic: defaults.bool(forKey: "recordMic"),
                                      systemAudio: defaults.bool(forKey: "recordSystemAudio"),
                                      showsCursor: showCursor)
             let rec = Recorder(options: opts)
             activeRecorder = rec
-            stopRequested = false
             rec.onFailure = { [weak self] error in
                 Task { @MainActor [weak self] in
                     self?.handleFailure(recorder: rec, error: error)

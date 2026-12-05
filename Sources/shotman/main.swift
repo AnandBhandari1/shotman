@@ -125,23 +125,21 @@ func parseOut() -> URL? {
     return url
 }
 
-func clearOut(_ url: URL?) throws {
-    guard let url, flags.contains("overwrite") else { return }
-    try url.withUnsafeFileSystemRepresentation { path in
-        guard let path else { throw ShotmanError.writeFailed(url.path) }
-        var info = stat()
-        guard lstat(path, &info) == 0 else {
-            if errno == ENOENT { return }
-            throw ShotmanError.writeFailed(url.path)
-        }
-        let kind = info.st_mode & S_IFMT
-        if kind == S_IFDIR || kind == S_IFLNK {
-            throw ShotmanError.writeFailed("refusing to overwrite directory or symlink: \(url.path)")
-        }
-        if Darwin.unlink(path) != 0 && errno != ENOENT {
-            throw ShotmanError.writeFailed(url.path)
+func stagingURL(_ url: URL?) -> URL? {
+    guard let url, flags.contains("overwrite") else { return url }
+    let name = "\(url.deletingPathExtension().lastPathComponent)-new-\(UUID().uuidString.prefix(8)).mp4"
+    return url.deletingLastPathComponent().appendingPathComponent(name)
+}
+
+func replaceOut(_ url: URL, with staged: URL) throws {
+    guard url != staged else { return }
+    let renamed = staged.withUnsafeFileSystemRepresentation { src in
+        url.withUnsafeFileSystemRepresentation { dst in
+            guard let src, let dst else { return false }
+            return Darwin.rename(src, dst) == 0
         }
     }
+    guard renamed else { throw ShotmanError.writeFailed("new recording is saved at \(staged.path)") }
 }
 
 func denied() -> Never {
@@ -199,10 +197,10 @@ if ["shot", "record", "list-windows", "list-displays"].contains(command), !Permi
         return src
     }
     await sleepSeconds(delay)
-    try clearOut(out)
+    let staged = stagingURL(out)
     let recorder = Recorder(options: RecordOptions(target: shotTarget, fps: fps, mic: flags.contains("mic"),
                                                    systemAudio: flags.contains("system-audio"),
-                                                   showsCursor: !flags.contains("no-cursor"), output: out))
+                                                   showsCursor: !flags.contains("no-cursor"), output: staged))
     try await recorder.start()
     let started = Date()
     if let d = duration {
@@ -213,7 +211,11 @@ if ["shot", "record", "list-windows", "list-displays"].contains(command), !Permi
     }
     for await _ in stream { break }
     sources.forEach { $0.cancel() }
-    let url = try await recorder.stop()
+    var url = try await recorder.stop()
+    if let out, let staged {
+        try replaceOut(out, with: staged)
+        url = out
+    }
     emit(["ok": true, "path": url.path, "duration": (Date().timeIntervalSince(started) * 10).rounded() / 10])
 }
 

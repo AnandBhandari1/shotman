@@ -4,7 +4,7 @@ import CoreGraphics
 @MainActor
 final class EditorCanvasView: NSView, NSTextFieldDelegate {
     let baseImage: CGImage
-    private(set) var renderedImage: CGImage
+    private(set) var renderedImage: CGImage?
     private(set) var annotations: [Annotation] = []
 
     var tool: AnnotationTool = .arrow {
@@ -96,7 +96,9 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         ctx.translateBy(x: 0, y: r.minY + r.maxY)
         ctx.scaleBy(x: 1, y: -1)
         ctx.interpolationQuality = .high
-        ctx.draw(renderedImage, in: r)
+        if let renderedImage {
+            ctx.draw(renderedImage, in: r)
+        }
         ctx.restoreGState()
 
         if let start = dragStart, let current = dragCurrent {

@@ -218,7 +218,8 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
     @objc private func saveAction() {
         canvas.commitActiveText()
         do {
-            try Output.writePNG(canvas.renderedImage, to: url, overwrite: true)
+            guard let image = canvas.renderedImage else { throw ShotmanError.writeFailed("could not draw the edits") }
+            try Output.writePNG(image, to: url, overwrite: true)
             Output.copyToClipboard(fileURL: url)
             flashSaved()
         } catch {
@@ -232,7 +233,8 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
     @objc private func copyAction() {
         canvas.commitActiveText()
         copiedResetTask?.cancel()
-        copyButton.title = Output.copyImage(canvas.renderedImage) ? "Copied" : "Copy Failed"
+        let copied = canvas.renderedImage.map { Output.copyImage($0) } ?? false
+        copyButton.title = copied ? "Copied" : "Copy Failed"
         copiedResetTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(1.2))
             guard !Task.isCancelled else { return }
