@@ -1,3 +1,25 @@
+<p align="center"><img src="Resources/banner.jpg" alt="Shotman" width="100%"></p>
+
+## Install with your AI agent
+
+Click the copy button on the box below, then paste it into your AI coding agent (Claude Code, Codex, Cursor, Antigravity and so on). The agent installs everything for you.
+
+```text
+Install Shotman on this Mac for me. Shotman is a free menu bar app for screenshots and screen recordings: https://github.com/AnandBhandari1/shotman
+
+Do these steps in order, run the commands yourself, and tell me if one fails:
+1. Check this is macOS 14 or later (`sw_vers -productVersion`). If not, stop and tell me.
+2. Check Xcode or the Command Line Tools are installed (`xcode-select -p`). If not, run `xcode-select --install`, wait for it to finish, then continue.
+3. Clone the project: `git clone https://github.com/AnandBhandari1/shotman.git ~/shotman` (if the folder exists, run `git -C ~/shotman pull` instead).
+4. Build and install the app: `cd ~/shotman && scripts/build-app.sh --install`. This builds it, copies it to /Applications/Shotman.app and opens it.
+5. Install the command line tool: `sudo cp ~/shotman/build/shotman /usr/local/bin/shotman` (ask me for my password if needed), then check `shotman version` works.
+6. Tell me to open System Settings > Privacy & Security > Screen & System Audio Recording, turn on Shotman, then quit and reopen Shotman. Open that settings page for me with `open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"`.
+7. Tell me the default keys: F10 area shot, F9 last area shot, Shift+F10 record area, Shift+F9 record last area, Print Screen (F13) full screen, Ctrl+Option+Cmd+B show or hide the capture bar. Keys can be changed in the menu bar icon > Hotkeys.
+8. Finish by confirming Shotman is running (`pgrep -x Shotman`) and that its icon is in the menu bar.
+```
+
+To update later, give your agent the same prompt. It will pull the latest code and rebuild.
+
 <p align="center"><img src="Resources/icon/AppIcon-1024.png" width="128" alt="Shotman"></p>
 
 # Shotman
@@ -32,24 +54,6 @@ No account, no cloud, no network access.
 2. Move `Shotman.app` to `/Applications`.
 3. The app is not signed by Apple. The first time, right-click `Shotman.app` and choose Open, then click Open again.
 4. Take a screenshot. macOS asks for Screen Recording permission. Allow it in System Settings > Privacy & Security > Screen & System Audio Recording, then quit and open Shotman again.
-
-## Install (for people and AI agents)
-
-There is no prebuilt download. Shotman is built on your own Mac, which also avoids the "Apple cannot check it" warning for downloaded apps. An AI agent can run these steps for you. Needs macOS 14+ and Xcode or Command Line Tools (`xcode-select --install`).
-
-```
-git clone https://github.com/AnandBhandari1/shotman.git
-cd shotman
-scripts/build-app.sh --install
-```
-
-This builds the app, copies it to `/Applications/Shotman.app` and opens it. To also install the command line tool:
-
-```
-sudo cp build/shotman /usr/local/bin/shotman
-```
-
-Then allow Shotman under System Settings > Privacy & Security > Screen & System Audio Recording, and quit and reopen it. To update, run `git pull` and the same `scripts/build-app.sh --install` again.
 
 ## Build from source
 
