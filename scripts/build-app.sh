@@ -37,10 +37,13 @@ codesign --force -s - -i com.anand.shotman.cli -r='designated => identifier "com
 echo "Done: $APP and build/shotman"
 
 if [ "${INSTALL:-0}" = "1" ] || [[ " $* " == *" --install "* ]]; then
+    LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
     pkill -x Shotman || true
     sleep 1
+    "$LSREG" -u "$PWD/$APP" 2>/dev/null || true
     rm -rf /Applications/Shotman.app
-    cp -R "$APP" /Applications/Shotman.app
-    echo "Installed: /Applications/Shotman.app $VERSION"
+    mv "$APP" /Applications/Shotman.app
+    "$LSREG" -f /Applications/Shotman.app 2>/dev/null || true
+    echo "Installed: /Applications/Shotman.app $VERSION (no duplicate kept in build/)"
     open /Applications/Shotman.app
 fi
