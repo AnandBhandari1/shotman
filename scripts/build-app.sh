@@ -30,9 +30,25 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/ShotmanApp" "$APP/Contents/MacOS/Shotman"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 sed "s/__VERSION__/$VERSION/g" Resources/Info.plist > "$APP/Contents/Info.plist"
-codesign --force --deep -s - -i com.anand.shotman -r='designated => identifier "com.anand.shotman"' "$APP"
-cp "$BIN/shotman" build/shotman
-codesign --force -s - -i com.anand.shotman.cli -r='designated => identifier "com.anand.shotman.cli"' build/shotman
+
+# Use an explicit SIGN_IDENTITY, else the first valid local code-signing certificate in Keychain
+# (preserves macOS Screen Recording / Mic permissions across rebuilds), else fall back to ad-hoc (-).
+SIGN_ID="${SIGN_IDENTITY:-}"
+if [ -z "$SIGN_ID" ]; then
+    SIGN_ID=$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' 'NR==1 && NF>=2 {print $2}')
+fi
+
+if [ -n "$SIGN_ID" ]; then
+    echo "Signing with certificate: $SIGN_ID"
+    codesign --force --deep -s "$SIGN_ID" -i com.anand.shotman "$APP"
+    cp "$BIN/shotman" build/shotman
+    codesign --force -s "$SIGN_ID" -i com.anand.shotman.cli build/shotman
+else
+    echo "Signing ad-hoc (no local code-signing certificate found)"
+    codesign --force --deep -s - -i com.anand.shotman -r='designated => identifier "com.anand.shotman"' "$APP"
+    cp "$BIN/shotman" build/shotman
+    codesign --force -s - -i com.anand.shotman.cli -r='designated => identifier "com.anand.shotman.cli"' build/shotman
+fi
 
 echo "Done: $APP and build/shotman"
 
