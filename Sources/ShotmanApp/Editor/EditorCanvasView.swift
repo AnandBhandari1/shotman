@@ -3,9 +3,16 @@ import CoreGraphics
 
 @MainActor
 final class EditorCanvasView: NSView, NSTextFieldDelegate {
-    let baseImage: CGImage
-    private(set) var renderedImage: CGImage?
+    private struct Snapshot {
+        let baseImage: CGImage
+        let annotations: [Annotation]
+    }
+
+    private(set) var baseImage: CGImage
+    private(set) var renderedImage: CGImage
     private(set) var annotations: [Annotation] = []
+    private var undoStack: [Snapshot] = []
+    private var redoStack: [Snapshot] = []
 
     var tool: AnnotationTool = .arrow {
         didSet {
@@ -25,11 +32,24 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
 
     private var dragStart: CGPoint?
     private var dragCurrent: CGPoint?
+    private var activeStroke: [CGPoint] = []
     private var textField: NSTextField?
     private var textImageOrigin: CGPoint?
 
     var canUndo: Bool {
-        textField != nil || !annotations.isEmpty
+        textField != nil || !undoStack.isEmpty
+    }
+
+    var canRedo: Bool {
+        !redoStack.isEmpty
+    }
+
+    private var nextCounterNumber: Int {
+        let highest = annotations.compactMap { ann -> Int? in
+            if case .counter(_, let n, _, _) = ann { return n }
+            return nil
+        }.max() ?? 0
+        return highest + 1
     }
 
     override var isFlipped: Bool { true }
@@ -84,6 +104,11 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
     }
 
+    private func pushUndoSnapshot() {
+        undoStack.append(Snapshot(baseImage: baseImage, annotations: annotations))
+        redoStack.removeAll()
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.setFillColor(NSColor(white: 0.14, alpha: 1).cgColor)
@@ -96,16 +121,26 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         ctx.translateBy(x: 0, y: r.minY + r.maxY)
         ctx.scaleBy(x: 1, y: -1)
         ctx.interpolationQuality = .high
-        if let renderedImage {
-            ctx.draw(renderedImage, in: r)
-        }
+        ctx.draw(renderedImage, in: r)
         ctx.restoreGState()
+
+        let scale = r.width / CGFloat(baseImage.width)
+        let metrics = EditorRenderer.metrics(for: baseImage)
+
+        if tool == .highlight, activeStroke.count >= 2 {
+            let viewPts = activeStroke.map(viewPoint(from:))
+            EditorRenderer.drawHighlight(
+                in: ctx,
+                points: viewPts,
+                color: color,
+                lineWidth: metrics.highlightWidth * scale
+            )
+            return
+        }
 
         if let start = dragStart, let current = dragCurrent {
             let vStart = viewPoint(from: start)
             let vCurrent = viewPoint(from: current)
-            let scale = r.width / CGFloat(baseImage.width)
-            let metrics = EditorRenderer.metrics(for: baseImage)
 
             switch tool {
             case .arrow:
@@ -144,7 +179,31 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
                 ctx.setLineWidth(1)
                 ctx.stroke(redactRect)
                 ctx.restoreGState()
-            case .text:
+            case .crop:
+                let cropRect = normalizedRect(vStart, vCurrent)
+                ctx.saveGState()
+                ctx.setFillColor(NSColor.black.withAlphaComponent(0.55).cgColor)
+                ctx.addRect(r)
+                ctx.addRect(cropRect)
+                ctx.fillPath(using: .evenOdd)
+                ctx.setStrokeColor(NSColor.white.cgColor)
+                ctx.setLineWidth(1.5)
+                ctx.stroke(cropRect)
+                ctx.restoreGState()
+
+                let imgCrop = normalizedRect(start, current)
+                let label = "\(Int(imgCrop.width)) × \(Int(imgCrop.height))" as NSString
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold),
+                    .foregroundColor: NSColor.white,
+                ]
+                let sz = label.size(withAttributes: attrs)
+                let box = CGRect(x: cropRect.minX, y: max(r.minY, cropRect.minY - sz.height - 8),
+                                 width: sz.width + 10, height: sz.height + 6)
+                NSColor.black.withAlphaComponent(0.82).setFill()
+                NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
+                label.draw(at: CGPoint(x: box.minX + 5, y: box.minY + 3), withAttributes: attrs)
+            case .text, .counter, .highlight:
                 break
             }
         }
@@ -156,11 +215,23 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         commitActiveText()
         guard imageRect.contains(loc), let imgPt = imagePoint(from: loc, clamp: true) else { return }
 
-        if tool == .text {
+        switch tool {
+        case .text:
             if !hadText {
                 beginTextInput(at: imgPt)
             }
-        } else {
+        case .counter:
+            let metrics = EditorRenderer.metrics(for: baseImage)
+            let resolvedColor = color.usingColorSpace(.sRGB) ?? color
+            pushUndoSnapshot()
+            annotations.append(.counter(center: imgPt, number: nextCounterNumber, color: resolvedColor, radius: metrics.counterRadius))
+            renderedImage = EditorRenderer.render(base: baseImage, annotations: annotations)
+            onChange?()
+            needsDisplay = true
+        case .highlight:
+            activeStroke = [imgPt]
+            needsDisplay = true
+        default:
             dragStart = imgPt
             dragCurrent = imgPt
             needsDisplay = true
@@ -168,50 +239,90 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard dragStart != nil else { return }
         let loc = convert(event.locationInWindow, from: nil)
-        dragCurrent = imagePoint(from: loc, clamp: true)
+        guard let imgPt = imagePoint(from: loc, clamp: true) else { return }
+        if tool == .highlight {
+            guard !activeStroke.isEmpty else { return }
+            if let last = activeStroke.last, hypot(imgPt.x - last.x, imgPt.y - last.y) >= 2 {
+                activeStroke.append(imgPt)
+                needsDisplay = true
+            }
+            return
+        }
+        guard dragStart != nil else { return }
+        dragCurrent = imgPt
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
+        if tool == .highlight {
+            let stroke = activeStroke
+            activeStroke = []
+            if stroke.count >= 2 {
+                let metrics = EditorRenderer.metrics(for: baseImage)
+                let resolvedColor = color.usingColorSpace(.sRGB) ?? color
+                pushUndoSnapshot()
+                annotations.append(.highlight(points: stroke, color: resolvedColor, lineWidth: metrics.highlightWidth))
+                renderedImage = EditorRenderer.render(base: baseImage, annotations: annotations)
+                onChange?()
+            }
+            needsDisplay = true
+            return
+        }
+
         guard let start = dragStart, let end = dragCurrent else { return }
         dragStart = nil
         dragCurrent = nil
 
         let metrics = EditorRenderer.metrics(for: baseImage)
         let resolvedColor = color.usingColorSpace(.sRGB) ?? color
-        var added = false
+        var changed = false
 
         switch tool {
         case .arrow:
             if hypot(end.x - start.x, end.y - start.y) >= 3 {
+                pushUndoSnapshot()
                 annotations.append(.arrow(start: start, end: end, color: resolvedColor, lineWidth: metrics.lineWidth))
-                added = true
+                changed = true
             }
         case .box:
             let rect = normalizedRect(start, end)
             if rect.width >= 2 || rect.height >= 2 {
+                pushUndoSnapshot()
                 annotations.append(.box(rect: rect, color: resolvedColor, lineWidth: metrics.lineWidth))
-                added = true
+                changed = true
             }
         case .blur:
             let rect = normalizedRect(start, end)
             if rect.width >= 2 && rect.height >= 2 {
+                pushUndoSnapshot()
                 annotations.append(.blur(rect: rect, scale: metrics.blurScale))
-                added = true
+                changed = true
             }
         case .redact:
             let rect = normalizedRect(start, end)
             if rect.width >= 2 && rect.height >= 2 {
+                pushUndoSnapshot()
                 annotations.append(.redact(rect: rect))
-                added = true
+                changed = true
             }
-        case .text:
+        case .crop:
+            let rect = normalizedRect(start, end).integral
+                .intersection(CGRect(x: 0, y: 0, width: baseImage.width, height: baseImage.height))
+            if rect.width >= 8, rect.height >= 8, let cropped = renderedImage.cropping(to: rect) {
+                pushUndoSnapshot()
+                baseImage = cropped
+                annotations = []
+                renderedImage = cropped
+                onChange?()
+                needsDisplay = true
+                return
+            }
+        case .text, .counter, .highlight:
             break
         }
 
-        if added {
+        if changed {
             renderedImage = EditorRenderer.render(base: baseImage, annotations: annotations)
             onChange?()
         }
@@ -263,6 +374,7 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let metrics = EditorRenderer.metrics(for: baseImage)
             let resolvedColor = color.usingColorSpace(.sRGB) ?? color
+            pushUndoSnapshot()
             annotations.append(.text(origin: origin, text: text, color: resolvedColor, fontSize: metrics.fontSize))
             renderedImage = EditorRenderer.render(base: baseImage, annotations: annotations)
             needsDisplay = true
@@ -283,8 +395,21 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
             cancelActiveText()
             return
         }
-        guard !annotations.isEmpty else { return }
-        annotations.removeLast()
+        guard let prev = undoStack.popLast() else { return }
+        redoStack.append(Snapshot(baseImage: baseImage, annotations: annotations))
+        baseImage = prev.baseImage
+        annotations = prev.annotations
+        renderedImage = EditorRenderer.render(base: baseImage, annotations: annotations)
+        needsDisplay = true
+        onChange?()
+    }
+
+    func redo() {
+        commitActiveText()
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(Snapshot(baseImage: baseImage, annotations: annotations))
+        baseImage = next.baseImage
+        annotations = next.annotations
         renderedImage = EditorRenderer.render(base: baseImage, annotations: annotations)
         needsDisplay = true
         onChange?()

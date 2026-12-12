@@ -121,6 +121,76 @@ public enum Capture {
         return true
     }
 
+    public struct FrozenDisplay: @unchecked Sendable {
+        public let id: CGDirectDisplayID
+        public let frame: CGRect
+        public let scale: CGFloat
+        public let image: CGImage
+
+        public init(id: CGDirectDisplayID, frame: CGRect, scale: CGFloat, image: CGImage) {
+            self.id = id
+            self.frame = frame
+            self.scale = scale
+            self.image = image
+        }
+    }
+
+    /// Captures all active non-mirrored displays concurrently for freeze-screen area selection and loupe preview.
+    public static func captureFrozenDisplays(showsCursor: Bool = false) async -> [CGDirectDisplayID: FrozenDisplay] {
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else {
+            return [:]
+        }
+        let displays = content.displays.filter { CGDisplayMirrorsDisplay($0.displayID) == kCGNullDirectDisplay }
+        return await withTaskGroup(of: FrozenDisplay?.self) { group in
+            for display in displays {
+                let filter = displayFilter(display, content: content)
+                let scale = CGFloat(filter.pointPixelScale)
+                let config = SCStreamConfiguration()
+                config.showsCursor = showsCursor
+                config.width = max(1, Int(CGFloat(display.width) * scale))
+                config.height = max(1, Int(CGFloat(display.height) * scale))
+                let frame = display.frame
+                let id = display.displayID
+                group.addTask {
+                    guard let img = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else {
+                        return nil
+                    }
+                    return FrozenDisplay(id: id, frame: frame, scale: scale, image: img)
+                }
+            }
+            var result: [CGDirectDisplayID: FrozenDisplay] = [:]
+            for await item in group {
+                if let item { result[item.id] = item }
+            }
+            return result
+        }
+    }
+
+    /// Crops a global top-left `rect` directly from frozen display snapshots without re-capturing.
+    public static func crop(_ rect: CGRect, from frozen: [CGDirectDisplayID: FrozenDisplay]) async throws -> CGImage {
+        let overlapping = frozen.values.filter { !$0.frame.intersection(rect).isEmpty }
+        let layout = try AreaLayout(rect: rect, displays: overlapping.map {
+            AreaLayout.Display(id: $0.id, frame: $0.frame, scale: $0.scale)
+        })
+        return try await layout.capture { tile in
+            guard let snap = frozen[tile.display.id] else {
+                throw ShotmanError.displayNotFound(tile.display.id)
+            }
+            let sx = CGFloat(snap.image.width) / snap.frame.width
+            let sy = CGFloat(snap.image.height) / snap.frame.height
+            let cropRect = CGRect(
+                x: max(0, (tile.source.minX * sx).rounded()),
+                y: max(0, (tile.source.minY * sy).rounded()),
+                width: max(1, (tile.source.width * sx).rounded()),
+                height: max(1, (tile.source.height * sy).rounded())
+            ).intersection(CGRect(x: 0, y: 0, width: snap.image.width, height: snap.image.height))
+            guard !cropRect.isEmpty, let cropped = snap.image.cropping(to: cropRect) else {
+                throw ShotmanError.writeFailed("could not crop frozen display image")
+            }
+            return cropped
+        }
+    }
+
     @discardableResult
     public static func screenshot(_ target: CaptureTarget, to url: URL?, showsCursor: Bool = true, overwrite: Bool = false) async throws -> URL {
         let img = try await screenshot(target, showsCursor: showsCursor)

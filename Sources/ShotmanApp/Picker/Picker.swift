@@ -1,15 +1,24 @@
 import AppKit
+import ShotmanCore
 
 @MainActor
 enum Picker {
-    static func pickArea(singleDisplay: Bool = false) async -> CGRect? {
-        let session = OverlaySession(mode: .area, singleDisplay: singleDisplay)
+    struct AreaPick {
+        let rect: CGRect
+        let frozenDisplays: [CGDirectDisplayID: Capture.FrozenDisplay]
+    }
+
+    static func pickArea(singleDisplay: Bool = false, freezeScreen: Bool = false) async -> AreaPick? {
+        let frozen = freezeScreen ? await Capture.captureFrozenDisplays(showsCursor: false) : [:]
+        let session = OverlaySession(mode: .area, singleDisplay: singleDisplay, frozenDisplays: frozen)
         let result = await withCheckedContinuation { continuation in
             session.run(continuation)
         }
         switch result {
-        case .area(let rect): return rect
-        default: return nil
+        case .area(let rect):
+            return AreaPick(rect: rect, frozenDisplays: frozen)
+        default:
+            return nil
         }
     }
 

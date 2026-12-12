@@ -41,7 +41,7 @@ enum PreviewWindow {
         }
         let natural = CGSize(width: max(1, pixels.width / backing), height: max(1, pixels.height / backing))
         let fit = min(1, 480 / natural.width, 360 / natural.height)
-        let size = NSSize(width: max(isVideo ? 320 : 380, natural.width * fit), height: max(120, natural.height * fit))
+        let size = NSSize(width: max(isVideo ? 320 : 420, natural.width * fit), height: max(120, natural.height * fit))
         let contentSize = NSSize(width: size.width, height: size.height + 44)
 
         let window: NSPanel
@@ -72,6 +72,10 @@ enum PreviewWindow {
                 close()
                 NSApp.activate(ignoringOtherApps: true)
                 Editor.open(url: url)
+            })
+            buttons.append(ActionButton.make("Pin") {
+                close()
+                PinnedWindow.pin(url: url)
             })
             buttons.append(ActionButton.make("Copy") { Output.copyToClipboard(fileURL: url) })
         } else {

@@ -67,6 +67,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         menu.addItem(.separator())
         menu.addItem(item("Hotkeys…", #selector(openHotkeys)))
         menu.addItem(item("Edit Last Shot", #selector(editLast)))
+        menu.addItem(item("Edit from Clipboard", #selector(editClipboard)))
+        menu.addItem(item("Pin Last Shot", #selector(pinLast)))
+        menu.addItem(item("Pin from Clipboard", #selector(pinClipboard)))
         let recent = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
         recent.submenu = recentMenu
         recentMenu.delegate = self
@@ -86,6 +89,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             guard let self else { return }
             for (action, entry) in self.captureItems { self.hotKeys.update(entry, for: action) }
             self.hotKeySettings?.refresh()
+            self.toolbar.refresh()
         }
         hotKeys.start()
         if defaults.object(forKey: "showCaptureBar") as? Bool ?? true {
@@ -234,7 +238,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
 
     @objc private func shotFull() { shoot { .fullScreen(displayID: self.pointerDisplay()) } }
     @objc private func shotWindow() { shoot { await Picker.pickWindow().map { .window(id: $0) } } }
-    @objc private func shotArea() { shoot { await Picker.pickArea().map { .area($0) } } }
+    @objc private func shotArea() {
+        guard ensureScreenAccess() else { return }
+        let useDelay = defaults.bool(forKey: "delay3")
+        Task { @MainActor in
+            guard let pick = await Picker.pickArea(singleDisplay: false, freezeScreen: !useDelay) else { return }
+            await countdown()
+            do {
+                let url: URL
+                if !useDelay, !pick.frozenDisplays.isEmpty {
+                    let img = try await Capture.crop(pick.rect, from: pick.frozenDisplays)
+                    url = try Output.writePNG(img, to: nil)
+                } else {
+                    url = try await Capture.screenshot(.area(pick.rect), to: nil)
+                }
+                rememberArea(.area(pick.rect))
+                lastShot = url
+                finished(url)
+            } catch { showError(error) }
+        }
+    }
     @objc private func shotLastArea() {
         guard let rect = lastArea else { return }
         shoot { .area(rect) }
@@ -275,6 +298,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             saved["layout"] = frames.mapValues { NSStringFromRect($0.offsetBy(dx: -rect.minX, dy: -rect.minY)) }
         }
         defaults.set(saved, forKey: "lastCaptureArea")
+        toolbar.refresh()
     }
 
     private func displayFrames(for rect: CGRect) -> [String: CGRect] {
@@ -295,15 +319,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     private lazy var toolbar: CaptureToolbar = CaptureToolbar(
         perform: { [weak self] action in
             guard let self, let entry = self.captureItems[action], let selector = entry.action else { return }
-            // Let the bar leave the screen before the picker or capture starts.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                NSApp.sendAction(selector, to: self, from: entry)
-                self.toolbar.refresh()
-            }
+            NSApp.sendAction(selector, to: self, from: entry)
+            self.toolbar.refresh()
         },
         isEnabled: { [weak self] action in
             guard let self, let entry = self.captureItems[action] else { return false }
             return self.validateMenuItem(entry)
+        },
+        shortcutLabel: { [weak self] action in
+            self?.hotKeys.shortcut(for: action)?.label
         })
 
     @objc private func toggleToolbar() {
@@ -316,7 +340,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         guard let rect = lastArea else { return }
         record { .area(rect) }
     }
-    @objc private func recordArea() { record { await Picker.pickArea(singleDisplay: true).map { .area($0) } } }
+    @objc private func recordArea() { record { await Picker.pickArea(singleDisplay: true, freezeScreen: false).map { .area($0.rect) } } }
 
     private func ensureScreenAccess() -> Bool {
         if Permission.hasScreenAccess { return true }
@@ -359,12 +383,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             sessionState = .starting
             stopRequested = false
             setIcon(recording: true)
+            toolbar.setRecording(active: true, elapsed: "00:00")
             await countdown()
             guard sessionState == .starting, activeRecorder == nil else { return }
             if stopRequested {
                 stopRequested = false
                 sessionState = .idle
                 setIcon(recording: false)
+                toolbar.setRecording(active: false)
                 maybeReplyTerminate()
                 return
             }
@@ -392,7 +418,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
                 } else {
                     sessionState = .recording
                     RecordingOverlay.show(target: t, onStop: { [weak self] in self?.stopRecording() },
-                                          onTick: { [weak self] in self?.statusItem.button?.title = " " + $0 })
+                                          onTick: { [weak self] elapsed in
+                                              self?.statusItem.button?.title = " " + elapsed
+                                              self?.toolbar.setRecording(active: true, elapsed: elapsed)
+                                          })
                 }
             } catch {
                 guard activeRecorder === rec, sessionState == .starting else { return }
@@ -400,6 +429,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
                 sessionState = .idle
                 pendingStartError = nil
                 setIcon(recording: false)
+                toolbar.setRecording(active: false)
                 showError(error)
             }
         }
@@ -413,10 +443,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             RecordingOverlay.hide()
             statusItem.button?.title = ""
             setIcon(recording: false)
+            toolbar.setRecording(active: false)
             Task { @MainActor in
                 if let url = try? await rec.stop() { finished(url) }
                 activeRecorder = nil
                 sessionState = .idle
+                toolbar.refresh()
                 showError(error)
                 maybeReplyTerminate()
             }
@@ -433,10 +465,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         RecordingOverlay.hide()
         statusItem.button?.title = ""
         setIcon(recording: false)
+        toolbar.setRecording(active: false)
         do {
             let url = try await rec.stop()
             activeRecorder = nil
             sessionState = .idle
+            toolbar.refresh()
             if let e = pendingStartError {
                 pendingStartError = nil
                 showError(e)
@@ -447,6 +481,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             activeRecorder = nil
             sessionState = .idle
             pendingStartError = nil
+            toolbar.refresh()
             showError(error)
         }
         maybeReplyTerminate()
@@ -499,6 +534,30 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             return
         }
         Editor.open(url: url)
+    }
+
+    @objc private func editClipboard() {
+        guard let image = Output.readClipboardImage() else {
+            showError(ShotmanError.badArgument("no image on clipboard"))
+            return
+        }
+        Editor.open(image: image, title: "Clipboard")
+    }
+
+    @objc private func pinLast() {
+        guard let url = lastShot ?? Output.latestShot() else {
+            showError(ShotmanError.badArgument("no shot yet"))
+            return
+        }
+        PinnedWindow.pin(url: url)
+    }
+
+    @objc private func pinClipboard() {
+        guard let image = Output.readClipboardImage() else {
+            showError(ShotmanError.badArgument("no image on clipboard"))
+            return
+        }
+        PinnedWindow.pin(image: image)
     }
 
     @objc private func openFolder() {

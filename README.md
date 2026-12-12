@@ -37,16 +37,19 @@ No account, no cloud, no network access.
 ## Features
 
 - Screenshot of the full screen, one window, or a dragged area. Saved as PNG.
+- Freeze-screen area picker with a pixel magnifier loupe, live `W × H` size, `#HEX` color copy (`Tab`), arrow-key 1 px nudging, `Space` to pan selection, and `Shift` for 1:1 square.
 - Screen recording of the full screen, one window, or an area. Saved as MP4 (H.264), 30 fps or 60 fps.
 - Optional microphone and system sound in recordings. Both are off by default.
+- Compact bottom-right capture bar with color-coded Screenshot and Record pills, 2-character labels (`Fu`, `Wi`, `Ar`, `La`), hover highlights, and a live `■ 00:00` Stop timer while recording.
 - A red border shows the recorded area, with a Stop button and a timer. The border is not in the video.
 - Option to show or hide the mouse cursor in videos.
 - Optional 3 second delay before a shot or recording.
 - Shotman's own windows never appear in a capture.
 - Files go to `~/Pictures/Shotman` and are copied to the clipboard. File names are unique, so nothing is replaced.
-- A small window after each capture: Edit, Copy, Show in Finder for shots, and a video player for recordings. You can turn it off.
-- A simple editor for the last shot: arrow, box, text, blur and redact. Use Redact for private data. Blurred text can sometimes be recovered.
-- Open Recent (last 5 files) and Open Captures Folder in the menu.
+- A small window after each capture: Edit, Pin, Copy, Show in Finder for shots, and a video player for recordings. You can turn it off.
+- Pin screenshots as borderless always-on-top reference windows (scroll to zoom, hover for Copy/Edit/Opacity/Close, double-click or `Esc` to close).
+- Built-in editor for shots and clipboard images: Arrow, Box, Text, Step Counters (`1·2·3`), Highlighter (`Mark`), Blur, solid Redact, Crop, Undo (`⌘Z`), Redo (`⌘⇧Z`), and Pin.
+- Open Recent (last 5 files), Edit/Pin from Clipboard, and Open Captures Folder in the menu.
 - Command line tool with JSON output and fixed error codes.
 
 ## Requirements

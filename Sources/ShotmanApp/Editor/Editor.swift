@@ -15,8 +15,11 @@ enum Editor {
             alert.runModal()
             return
         }
+        open(image: image, url: url, title: url.lastPathComponent)
+    }
 
-        let controller = EditorWindowController(url: url, image: image) { closed in
+    static func open(image: CGImage, url: URL? = nil, title: String = "Clipboard") {
+        let controller = EditorWindowController(url: url, title: title, image: image) { closed in
             controllers.removeAll { $0 === closed }
         }
         controllers.append(controller)
@@ -33,10 +36,16 @@ enum Editor {
 @MainActor
 private final class EditorWindow: NSWindow {
     var onUndo: (() -> Void)?
+    var onRedo: (() -> Void)?
     var onSave: (() -> Void)?
+    var onCopy: (() -> Void)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "z" {
+            onRedo?()
+            return true
+        }
         if flags == .command, let key = event.charactersIgnoringModifiers?.lowercased() {
             if key == "z" {
                 onUndo?()
@@ -44,6 +53,10 @@ private final class EditorWindow: NSWindow {
             }
             if key == "s" {
                 onSave?()
+                return true
+            }
+            if key == "c", !(firstResponder is NSTextView) {
+                onCopy?()
                 return true
             }
             if key == "w" {
@@ -57,19 +70,21 @@ private final class EditorWindow: NSWindow {
 
 @MainActor
 private final class EditorWindowController: NSObject, NSWindowDelegate {
-    let url: URL
+    private var url: URL?
     let window: EditorWindow
     private let canvas: EditorCanvasView
     private let toolControl: NSSegmentedControl
     private let colorWell: NSColorWell
     private let undoButton: NSButton
+    private let redoButton: NSButton
+    private let pinButton: NSButton
     private let saveButton: NSButton
     private let copyButton: NSButton
     private let onClose: (EditorWindowController) -> Void
     private var savedResetTask: Task<Void, Never>?
     private var copiedResetTask: Task<Void, Never>?
 
-    init(url: URL, image: CGImage, onClose: @escaping (EditorWindowController) -> Void) {
+    init(url: URL?, title: String, image: CGImage, onClose: @escaping (EditorWindowController) -> Void) {
         self.url = url
         self.onClose = onClose
         self.canvas = EditorCanvasView(image: image)
@@ -85,16 +100,23 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         self.undoButton.bezelStyle = .rounded
         self.undoButton.isEnabled = false
 
+        self.redoButton = NSButton(title: "Redo", target: nil, action: nil)
+        self.redoButton.bezelStyle = .rounded
+        self.redoButton.isEnabled = false
+
+        self.pinButton = NSButton(title: "Pin", target: nil, action: nil)
+        self.pinButton.bezelStyle = .rounded
+
         self.saveButton = NSButton(title: "Save", target: nil, action: nil)
         self.saveButton.bezelStyle = .rounded
 
-        self.copyButton = NSButton(title: "Copy Image", target: nil, action: nil)
+        self.copyButton = NSButton(title: "Copy", target: nil, action: nil)
         self.copyButton.bezelStyle = .rounded
 
-        let toolbarHeight: CGFloat = 44
+        let toolbarHeight: CGFloat = 46
         let screenFrame = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1280, height: 800)
         let backingScale = NSScreen.main?.backingScaleFactor ?? 2.0
-        let maxW = screenFrame.width * 0.82
+        let maxW = screenFrame.width * 0.84
         let maxH = screenFrame.height * 0.82 - toolbarHeight
         let logicalW = CGFloat(image.width) / backingScale
         let logicalH = CGFloat(image.height) / backingScale
@@ -102,8 +124,8 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         let contentRect = CGRect(
             x: 0,
             y: 0,
-            width: max(620, logicalW * fit + 24),
-            height: max(360, logicalH * fit + 24 + toolbarHeight)
+            width: max(840, logicalW * fit + 24),
+            height: max(400, logicalH * fit + 24 + toolbarHeight)
         )
 
         self.window = EditorWindow(
@@ -115,8 +137,8 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
 
         super.init()
 
-        window.title = url.lastPathComponent
-        window.minSize = NSSize(width: 620, height: 320)
+        window.title = title
+        window.minSize = NSSize(width: 820, height: 340)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
@@ -127,6 +149,10 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         colorWell.action = #selector(colorChanged)
         undoButton.target = self
         undoButton.action = #selector(undoAction)
+        redoButton.target = self
+        redoButton.action = #selector(redoAction)
+        pinButton.target = self
+        pinButton.action = #selector(pinAction)
         saveButton.target = self
         saveButton.action = #selector(saveAction)
         copyButton.target = self
@@ -135,12 +161,10 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         canvas.onChange = { [weak self] in
             self?.updateButtons()
         }
-        window.onUndo = { [weak self] in
-            self?.undoAction()
-        }
-        window.onSave = { [weak self] in
-            self?.saveAction()
-        }
+        window.onUndo = { [weak self] in self?.undoAction() }
+        window.onRedo = { [weak self] in self?.redoAction() }
+        window.onSave = { [weak self] in self?.saveAction() }
+        window.onCopy = { [weak self] in self?.copyAction() }
 
         buildLayout(toolbarHeight: toolbarHeight)
     }
@@ -154,10 +178,10 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let stack = NSStackView(views: [toolControl, colorWell, spacer, undoButton, copyButton, saveButton])
+        let stack = NSStackView(views: [toolControl, colorWell, spacer, undoButton, redoButton, pinButton, copyButton, saveButton])
         stack.orientation = .horizontal
         stack.alignment = .centerY
-        stack.spacing = 10
+        stack.spacing = 8
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         colorWell.translatesAutoresizingMaskIntoConstraints = false
@@ -171,7 +195,7 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         root.addSubview(canvas)
 
         NSLayoutConstraint.activate([
-            colorWell.widthAnchor.constraint(equalToConstant: 36),
+            colorWell.widthAnchor.constraint(equalToConstant: 34),
             colorWell.heightAnchor.constraint(equalToConstant: 24),
 
             stack.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 12),
@@ -199,6 +223,7 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
 
     private func updateButtons() {
         undoButton.isEnabled = canvas.canUndo
+        redoButton.isEnabled = canvas.canRedo
     }
 
     @objc private func toolChanged() {
@@ -215,12 +240,22 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
         canvas.undo()
     }
 
+    @objc private func redoAction() {
+        canvas.redo()
+    }
+
+    @objc private func pinAction() {
+        canvas.commitActiveText()
+        PinnedWindow.pin(image: canvas.renderedImage, sourceURL: url)
+    }
+
     @objc private func saveAction() {
         canvas.commitActiveText()
         do {
-            guard let image = canvas.renderedImage else { throw ShotmanError.writeFailed("could not draw the edits") }
-            try Output.writePNG(image, to: url, overwrite: true)
-            Output.copyToClipboard(fileURL: url)
+            let savedURL = try Output.writePNG(canvas.renderedImage, to: url, overwrite: url != nil)
+            self.url = savedURL
+            window.title = savedURL.lastPathComponent
+            Output.copyToClipboard(fileURL: savedURL)
             flashSaved()
         } catch {
             let alert = NSAlert()
@@ -233,12 +268,11 @@ private final class EditorWindowController: NSObject, NSWindowDelegate {
     @objc private func copyAction() {
         canvas.commitActiveText()
         copiedResetTask?.cancel()
-        let copied = canvas.renderedImage.map { Output.copyImage($0) } ?? false
-        copyButton.title = copied ? "Copied" : "Copy Failed"
+        copyButton.title = Output.copyImage(canvas.renderedImage) ? "Copied" : "Failed"
         copiedResetTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(1.2))
             guard !Task.isCancelled else { return }
-            self?.copyButton.title = "Copy Image"
+            self?.copyButton.title = "Copy"
         }
     }
 

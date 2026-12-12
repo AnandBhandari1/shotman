@@ -4,7 +4,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 public enum Output {
-    public static let version = "0.1.14"
+    public static let version = "0.1.15"
 
     public static var defaultDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Shotman", isDirectory: true)
@@ -148,6 +148,18 @@ public enum Output {
         } else {
             pasteboard.clearContents()
         }
+    }
+
+    public static func readClipboardImage(from pasteboard: NSPasteboard = .general) -> CGImage? {
+        if let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff),
+           let rep = NSBitmapImageRep(data: data), let cg = rep.cgImage {
+            return cg
+        }
+        if let image = NSImage(pasteboard: pasteboard) {
+            var rect = NSRect(origin: .zero, size: image.size)
+            return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        }
+        return nil
     }
 
     public static func latestShot() -> URL? {
