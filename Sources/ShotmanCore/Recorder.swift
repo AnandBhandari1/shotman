@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreMedia
+import Darwin
 import Foundation
 import ScreenCaptureKit
 
@@ -210,6 +211,9 @@ private final class Recording: NSObject, SCStreamOutput, SCStreamDelegate, AVCap
         await writer.finishWriting()
         guard writer.status == .completed else {
             throw writer.error ?? ShotmanError.recordingFailed("could not finish writing")
+        }
+        writer.outputURL.withUnsafeFileSystemRepresentation { path in
+            if let path { _ = Darwin.chmod(path, 0o600) }
         }
         if let captureError { throw captureError }
         return writer.outputURL

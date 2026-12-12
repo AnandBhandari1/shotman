@@ -40,14 +40,14 @@ fi
 
 if [ -n "$SIGN_ID" ]; then
     echo "Signing with certificate: $SIGN_ID"
-    codesign --force --deep -s "$SIGN_ID" -i com.anand.shotman "$APP"
+    codesign --force --deep -s "$SIGN_ID" -i com.anand.shotman --options runtime --entitlements Resources/Shotman.entitlements "$APP"
     cp "$BIN/shotman" build/shotman
-    codesign --force -s "$SIGN_ID" -i com.anand.shotman.cli build/shotman
+    codesign --force -s "$SIGN_ID" -i com.anand.shotman.cli --options runtime --entitlements Resources/Shotman.entitlements build/shotman
 else
     echo "Signing ad-hoc (no local code-signing certificate found)"
-    codesign --force --deep -s - -i com.anand.shotman -r='designated => identifier "com.anand.shotman"' "$APP"
+    codesign --force --deep -s - -i com.anand.shotman --options runtime --entitlements Resources/Shotman.entitlements -r='designated => identifier "com.anand.shotman"' "$APP"
     cp "$BIN/shotman" build/shotman
-    codesign --force -s - -i com.anand.shotman.cli -r='designated => identifier "com.anand.shotman.cli"' build/shotman
+    codesign --force -s - -i com.anand.shotman.cli --options runtime --entitlements Resources/Shotman.entitlements -r='designated => identifier "com.anand.shotman.cli"' build/shotman
 fi
 
 echo "Done: $APP and build/shotman"

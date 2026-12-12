@@ -40,15 +40,15 @@ No account, no cloud, no network access.
 - Freeze-screen area picker with a pixel magnifier loupe, live `W × H` size, `#HEX` color copy (`Tab`), arrow-key 1 px nudging, `Space` to pan selection, and `Shift` for 1:1 square.
 - Screen recording of the full screen, one window, or an area. Saved as MP4 (H.264), 30 fps or 60 fps.
 - Optional microphone and system sound in recordings. Both are off by default.
-- Compact bottom-right capture bar with color-coded Screenshot and Record pills, 2-character labels (`Fu`, `Wi`, `Ar`, `La`), hover highlights, and a live `■ 00:00` Stop timer while recording.
+- Compact bottom-right capture bar with color-coded Screenshot (`Fu`, `Wi`, `Ar`, `La`) and Record pills, quick Open Last Screenshot (`Ls`) and Open Captures Folder (`Fd`) buttons, hover highlights, and a live `■ 00:00` Stop timer while recording.
 - A red border shows the recorded area, with a Stop button and a timer. The border is not in the video.
 - Option to show or hide the mouse cursor in videos.
 - Optional 3 second delay before a shot or recording.
 - Shotman's own windows never appear in a capture.
-- Files go to `~/Pictures/Shotman` and are copied to the clipboard. File names are unique, so nothing is replaced.
+- Files go to `~/Pictures/Shotman` (with owner-only `0600` permissions) and are copied to the clipboard. File names are unique, so nothing is replaced.
 - A small window after each capture: Edit, Pin, Copy, Show in Finder for shots, and a video player for recordings. You can turn it off.
 - Pin screenshots as borderless always-on-top reference windows (scroll to zoom, hover for Copy/Edit/Opacity/Close, double-click or `Esc` to close).
-- Built-in editor for shots and clipboard images: Arrow, Box, Text, Step Counters (`1·2·3`), Highlighter (`Mark`), Blur, solid Redact, Crop, Undo (`⌘Z`), Redo (`⌘⇧Z`), and Pin.
+- Built-in dark studio editor for shots and clipboard images: Arrow (`1`), Rounded Box (`2`), Oval (`3`), Text callout (`4`), Step Counters `1·2·3` (`5`), Highlighter (`6`), Blur (`7`), solid Redact (`8`), and adjustable Crop with rule-of-thirds + OK/Cancel (`9`); Clean & Excalidraw-style Sketch modes, 1-click color swatches, `S`/`M`/`L` stroke sizes, gradient Frame backdrops, Undo (`⌘Z`), Redo (`⌘⇧Z`), Pin, and auto-close on Copy (`⌘C`) / Save (`⌘S`).
 - Open Recent (last 5 files), Edit/Pin from Clipboard, and Open Captures Folder in the menu.
 - Command line tool with JSON output and fixed error codes.
 
