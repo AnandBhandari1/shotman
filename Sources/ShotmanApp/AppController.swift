@@ -239,9 +239,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     @objc private func shotFull() { shoot { .fullScreen(displayID: self.pointerDisplay()) } }
     @objc private func shotWindow() { shoot { await Picker.pickWindow().map { .window(id: $0) } } }
     @objc private func shotArea() {
-        guard ensureScreenAccess() else { return }
         let useDelay = defaults.bool(forKey: "delay3")
         Task { @MainActor in
+            guard await ensureScreenAccess() else { return }
             guard let pick = await Picker.pickArea(singleDisplay: false, freezeScreen: !useDelay) else { return }
             await countdown()
             do {
@@ -342,8 +342,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     }
     @objc private func recordArea() { record { await Picker.pickArea(singleDisplay: true, freezeScreen: false).map { .area($0.rect) } } }
 
-    private func ensureScreenAccess() -> Bool {
+    private func ensureScreenAccess() async -> Bool {
         if Permission.hasScreenAccess { return true }
+        if await Permission.checkScreenCaptureKit() { return true }
         Permission.requestScreenAccess()
         showPermissionAlert()
         return false
@@ -363,8 +364,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     }
 
     private func shoot(_ target: @escaping @MainActor () async -> CaptureTarget?) {
-        guard ensureScreenAccess() else { return }
         Task { @MainActor in
+            guard await ensureScreenAccess() else { return }
             guard let t = await target() else { return }
             await countdown()
             do {
@@ -377,8 +378,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     }
 
     private func record(_ target: @escaping @MainActor () async -> CaptureTarget?) {
-        guard sessionState == .idle, ensureScreenAccess() else { return }
+        guard sessionState == .idle else { return }
         Task { @MainActor in
+            guard sessionState == .idle, await ensureScreenAccess() else { return }
             guard sessionState == .idle, let t = await target() else { return }
             sessionState = .starting
             stopRequested = false

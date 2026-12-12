@@ -181,7 +181,8 @@ if command == "shot" || command == "record" {
     out = parseOut()
 }
 
-if ["shot", "record", "list-windows", "list-displays"].contains(command), !Permission.hasScreenAccess {
+if ["shot", "record", "list-windows", "list-displays"].contains(command),
+   !Permission.hasScreenAccess, !(await Permission.checkScreenCaptureKit()) {
     _ = Permission.requestScreenAccess()
     denied()
 }
