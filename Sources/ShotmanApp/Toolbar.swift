@@ -31,6 +31,7 @@ final class CaptureToolbar {
     private var rootRow: NSStackView?
     private var recordPill: NSView?
     private var stopButton: StopPillButton?
+    private var lastShotButton: ToolbarButton?
     private var buttons: [HotKeyAction: ToolbarButton] = [:]
     private var entryTitles: [HotKeyAction: String] = [:]
     private var recordingActive = false
@@ -38,15 +39,24 @@ final class CaptureToolbar {
     private let perform: (HotKeyAction) -> Void
     private let isEnabled: (HotKeyAction) -> Bool
     private let shortcutLabel: (HotKeyAction) -> String?
+    private let openLastShot: () -> Void
+    private let hasLastShot: () -> Bool
+    private let openFolder: () -> Void
 
     init(
         perform: @escaping (HotKeyAction) -> Void,
         isEnabled: @escaping (HotKeyAction) -> Bool,
-        shortcutLabel: @escaping (HotKeyAction) -> String? = { _ in nil }
+        shortcutLabel: @escaping (HotKeyAction) -> String? = { _ in nil },
+        openLastShot: @escaping () -> Void = {},
+        hasLastShot: @escaping () -> Bool = { true },
+        openFolder: @escaping () -> Void = {}
     ) {
         self.perform = perform
         self.isEnabled = isEnabled
         self.shortcutLabel = shortcutLabel
+        self.openLastShot = openLastShot
+        self.hasLastShot = hasLastShot
+        self.openFolder = openFolder
     }
 
     var isVisible: Bool { panel?.isVisible == true }
@@ -74,6 +84,10 @@ final class CaptureToolbar {
             } else {
                 stopButton.toolTip = "Stop Recording"
             }
+        }
+        if let lastShotButton {
+            lastShotButton.isEnabled = hasLastShot()
+            lastShotButton.updateVisualState()
         }
     }
 
@@ -167,7 +181,32 @@ final class CaptureToolbar {
         stop.isHidden = !recordingActive
         self.stopButton = stop
 
-        let row = NSStackView(views: [shotStack, divider, recPill, stop])
+        let divider2 = Self.makeDivider()
+
+        let lastBtn = ToolbarButton(
+            code: "Ls",
+            icon: Self.makeIcon(symbol: "photo", recordBadge: false, description: "Open Last Screenshot"),
+            isRecording: false
+        ) { [weak self] in
+            self?.openLastShot()
+        }
+        lastBtn.toolTip = "Open Last Screenshot"
+        self.lastShotButton = lastBtn
+
+        let folderBtn = ToolbarButton(
+            code: "Fd",
+            icon: Self.makeIcon(symbol: "folder", recordBadge: false, description: "Open Captures Folder"),
+            isRecording: false
+        ) { [weak self] in
+            self?.openFolder()
+        }
+        folderBtn.toolTip = "Open Captures Folder"
+
+        let utilStack = NSStackView(views: [lastBtn, folderBtn])
+        utilStack.spacing = 2
+        utilStack.alignment = .centerY
+
+        let row = NSStackView(views: [shotStack, divider, recPill, stop, divider2, utilStack])
         row.spacing = 6
         row.alignment = .centerY
         row.edgeInsets = NSEdgeInsets(top: 4, left: 6, bottom: 4, right: 6)
@@ -203,6 +242,18 @@ final class CaptureToolbar {
         panel.sharingType = .none
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         return panel
+    }
+
+    private static func makeDivider() -> NSView {
+        let divider = NSView()
+        divider.wantsLayer = true
+        divider.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.18).cgColor
+        divider.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            divider.widthAnchor.constraint(equalToConstant: 1),
+            divider.heightAnchor.constraint(equalToConstant: 24),
+        ])
+        return divider
     }
 
     private func makeButton(_ entry: Entry) -> NSView {

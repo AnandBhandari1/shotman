@@ -207,6 +207,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         } else if openWindowAfterCapture {
             PreviewWindow.show(url: url)
         }
+        toolbar.refresh()
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -328,6 +329,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         },
         shortcutLabel: { [weak self] action in
             self?.hotKeys.shortcut(for: action)?.label
+        },
+        openLastShot: { [weak self] in
+            self?.editLast()
+        },
+        hasLastShot: { [weak self] in
+            guard let self else { return false }
+            return (self.lastShot ?? Output.latestShot()) != nil
+        },
+        openFolder: { [weak self] in
+            self?.openFolder()
         })
 
     @objc private func toggleToolbar() {
