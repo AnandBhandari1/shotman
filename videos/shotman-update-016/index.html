@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+:root{
+  --ground:#0b1020;
+  --ink:#ffffff;
+  --mut:#a8b3d8;
+  --red:#ff453a;
+  --blue:#0a84ff;
+  --green:#30d158;
+  --violet:#8b5cf6;
+  --font:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif;
+  --mono:"SF Mono",Menlo,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--ground)}
+#root{position:relative;width:1920px;height:1080px;font-family:var(--font);color:var(--ink);overflow:hidden}
+.scene{position:absolute;inset:0;overflow:hidden}
+.bg{position:absolute;inset:0;background:radial-gradient(circle at 78% 22%,rgba(124,92,255,.32),transparent 46%),radial-gradient(circle at 18% 82%,rgba(255,69,58,.18),transparent 44%),linear-gradient(135deg,#0b1020 0%,#181c44 55%,#2b1f5c 100%)}
+.center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.pill-tag{display:inline-flex;align-items:center;gap:12px;padding:12px 26px;border-radius:999px;background:rgba(255,69,58,.18);border:1.5px solid rgba(255,69,58,.5);color:#ff9b93;font-size:28px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:28px}
+.pill-tag i{width:12px;height:12px;border-radius:50%;background:var(--red);display:inline-block}
+h1{font-size:146px;font-weight:800;letter-spacing:-.04em;line-height:1}
+h2{font-size:76px;font-weight:750;letter-spacing:-.03em}
+.sub{font-size:40px;color:var(--mut);margin-top:22px;font-weight:500}
+.kicker{font-size:26px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#9b8cff;margin-bottom:14px}
+
+/* Scene 1 */
+#s1 img{width:196px;height:196px;border-radius:46px;margin-bottom:32px;box-shadow:0 30px 90px rgba(0,0,0,.55)}
+
+/* Scene 2: Capture Bar */
+.hud-stage{margin-top:70px;display:flex;flex-direction:column;align-items:center;gap:42px}
+.hud-bar{display:flex;align-items:center;gap:16px;padding:16px 22px;border-radius:30px;background:rgba(16,18,32,.88);border:2px solid rgba(255,255,255,.22);box-shadow:0 36px 90px rgba(0,0,0,.58)}
+.hud-group{display:flex;align-items:center;gap:8px}
+.hud-rec{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:22px;background:rgba(255,69,58,.16);border:1.5px solid rgba(255,69,58,.45)}
+.hud-btn{position:relative;width:94px;height:96px;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.hud-btn svg{width:40px;height:40px;stroke:#fff;fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.hud-btn .lbl{font-size:24px;font-weight:700;color:rgba(255,255,255,.85)}
+.hud-rec .hud-btn svg{stroke:#ffc2bd}
+.hud-rec .hud-btn .lbl{color:#ff8a80}
+.hud-dot{position:absolute;top:14px;right:18px;width:14px;height:14px;border-radius:50%;background:var(--red);box-shadow:0 0 12px rgba(255,69,58,.8)}
+.hud-div{width:2px;height:68px;background:rgba(255,255,255,.18)}
+.hud-btn.active{background:rgba(255,255,255,.18)}
+.hud-stop{display:flex;align-items:center;justify-content:center;padding:0 32px;height:92px;border-radius:22px;background:rgba(255,59,48,.9);font-family:var(--mono);font-size:36px;font-weight:800;letter-spacing:.02em;color:#fff;box-shadow:0 12px 32px rgba(255,59,48,.45)}
+.hud-tip{padding:14px 28px;border-radius:14px;background:rgba(12,14,24,.94);border:1px solid rgba(255,255,255,.22);font-size:30px;color:#e6ebff}
+
+/* Scene 3: Loupe & Crop */
+.split{position:absolute;left:110px;right:110px;top:240px;height:730px;display:flex;gap:54px;align-items:center;justify-content:center}
+.crop-card{position:relative;width:1040px;height:660px;border-radius:24px;background:linear-gradient(150deg,#1b2452,#2c235c);border:1.5px solid rgba(255,255,255,.18);overflow:hidden;box-shadow:0 32px 80px rgba(0,0,0,.5)}
+.mock-ui{position:absolute;inset:44px;border-radius:16px;background:#111526;border:1px solid rgba(255,255,255,.12);padding:34px}
+.mock-row{height:24px;border-radius:12px;background:rgba(255,255,255,.12);margin-bottom:22px}
+.crop-dim{position:absolute;inset:0;background:rgba(0,0,0,.52)}
+.crop-box{position:absolute;left:150px;top:110px;width:680px;height:380px;border:3px solid #fff;background:rgba(255,255,255,.04);box-shadow:0 0 0 1200px rgba(0,0,0,.45)}
+.grid-v1,.grid-v2,.grid-h1,.grid-h2{position:absolute;background:rgba(255,255,255,.32)}
+.grid-v1{left:33.33%;top:0;bottom:0;width:1.5px}
+.grid-v2{left:66.66%;top:0;bottom:0;width:1.5px}
+.grid-h1{top:33.33%;left:0;right:0;height:1.5px}
+.grid-h2{top:66.66%;left:0;right:0;height:1.5px}
+.hdl{position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #0b1020;transform:translate(-50%,-50%)}
+.crop-size{position:absolute;left:150px;top:52px;padding:8px 18px;border-radius:10px;background:rgba(10,12,22,.92);font-family:var(--mono);font-size:24px;font-weight:700}
+.crop-actions{position:absolute;left:310px;top:518px;display:flex;gap:14px;padding:10px 16px;border-radius:16px;background:rgba(14,16,28,.94);border:1.5px solid rgba(255,255,255,.22)}
+.btn-ok{padding:12px 26px;border-radius:10px;background:var(--green);color:#06210f;font-size:24px;font-weight:800}
+.btn-cancel{padding:12px 22px;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;font-size:24px;font-weight:600}
+
+.loupe-wrap{width:540px;display:flex;flex-direction:column;align-items:center;gap:26px}
+.loupe{width:410px;border-radius:26px;overflow:hidden;border:3px solid rgba(255,255,255,.78);box-shadow:0 32px 80px rgba(0,0,0,.6);background:#0c0e18}
+.loupe-grid{position:relative;width:404px;height:340px;display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(8,1fr)}
+.px{border:1px solid rgba(255,255,255,.07)}
+.loupe-cross-h{position:absolute;left:0;right:0;top:50%;height:2px;background:rgba(255,255,255,.85)}
+.loupe-cross-v{position:absolute;top:0;bottom:0;left:50%;width:2px;background:rgba(255,255,255,.85)}
+.loupe-target{position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%);border:3px solid var(--red)}
+.loupe-foot{height:68px;background:#11131f;display:flex;align-items:center;justify-content:center;gap:16px;font-family:var(--mono);font-size:30px;font-weight:700}
+.swatch{width:28px;height:28px;border-radius:7px;background:var(--blue);border:2px solid rgba(255,255,255,.45)}
+.loupe-note{font-size:28px;color:var(--mut)}
+
+/* Scene 4: Dark Studio Editor */
+.editor-win{position:relative;width:1540px;height:760px;margin-top:34px;border-radius:22px;background:#14161f;border:1.5px solid rgba(255,255,255,.18);box-shadow:0 40px 100px rgba(0,0,0,.65);overflow:hidden;display:flex;flex-direction:column}
+.ed-top{height:76px;padding:0 24px;display:flex;align-items:center;gap:14px;background:#1b1e29;border-bottom:1px solid rgba(255,255,255,.1)}
+.ed-dots{display:flex;gap:10px;margin-right:10px}
+.ed-dots span{width:16px;height:16px;border-radius:50%}
+.ed-seg{display:flex;background:rgba(255,255,255,.08);border-radius:12px;padding:4px;gap:4px}
+.ed-seg span{padding:9px 18px;border-radius:9px;font-size:22px;font-weight:600;color:#cfd5ee}
+.ed-seg span.on{background:rgba(255,255,255,.18);color:#fff}
+.ed-sp{flex:1}
+.ed-act{padding:10px 22px;border-radius:10px;background:rgba(255,255,255,.1);font-size:22px;font-weight:700}
+.ed-act.primary{background:var(--blue);color:#fff}
+.ed-sub{height:62px;padding:0 24px;display:flex;align-items:center;gap:18px;background:#151822;border-bottom:1px solid rgba(255,255,255,.08);font-size:20px;color:var(--mut)}
+.swatches{display:flex;gap:10px;align-items:center}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.28)}
+.sw.on{border:3.5px solid #fff}
+.ed-canvas{position:relative;flex:1;display:flex;align-items:center;justify-content:center;background:#10121a}
+.ed-frame{position:relative;width:1180px;height:520px;border-radius:22px;display:flex;align-items:center;justify-content:center;padding:44px}
+.ed-frame-bg{position:absolute;inset:0;border-radius:22px;background:linear-gradient(135deg,#0f1535 0%,#261d5b 55%,#5b237a 100%);opacity:0}
+.ed-shot{position:relative;width:100%;height:100%;border-radius:16px;background:#f5f7fc;box-shadow:0 28px 70px rgba(0,0,0,.5);overflow:hidden}
+.ed-shot-bar{height:48px;background:#e4e8f3;display:flex;align-items:center;padding:0 20px;gap:10px}
+.ed-shot-bar i{width:14px;height:14px;border-radius:50%;background:#c5cce0}
+.ed-shot-body{padding:36px 46px;display:grid;grid-template-columns:1.2fr 1fr;gap:34px}
+.ed-card{height:290px;border-radius:16px;background:#ffffff;border:1.5px solid #dde2f0;padding:28px}
+.ed-line{height:18px;border-radius:9px;background:#dce2f0;margin-bottom:18px}
+.ed-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.badge-num{position:absolute;width:54px;height:54px;border-radius:50%;background:var(--red);border:4px solid #fff;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;color:#fff;box-shadow:0 8px 22px rgba(0,0,0,.35)}
+.ed-toast{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);padding:16px 32px;border-radius:16px;background:rgba(14,18,30,.95);border:1.5px solid rgba(48,209,88,.65);color:#b7f7c8;font-size:28px;font-weight:700;opacity:0}
+
+/* Scene 5: Pin + Outro */
+.outro-chips{display:flex;gap:22px;margin-top:38px}
+.outro-chip{padding:18px 34px;border-radius:999px;background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.2);font-size:32px;font-weight:600}
+.url-pill{margin-top:44px;padding:24px 52px;border-radius:20px;background:rgba(255,255,255,.11);border:1.5px solid rgba(255,255,255,.24);font-family:var(--mono);font-size:46px;font-weight:700}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="25" data-width="1920" data-height="1080">
+
+<!-- Scene 1: Hero (0-3.5s) -->
+<div id="s1" class="scene clip" data-start="0" data-duration="3.5" data-track-index="0">
+  <div class="bg"></div>
+  <div class="center">
+    <img id="s1-icon" src="assets/icon.png" />
+    <div id="s1-badge" class="pill-tag"><i></i> v0.1.16 Release</div>
+    <h1 id="s1-title">Shotman</h1>
+    <div id="s1-sub" class="sub">Dark Studio Editor · Magnifier Loupe · Pin to Screen</div>
+  </div>
+</div>
+
+<!-- Scene 2: Bottom-Right Capture Bar (3.5-8.5s) -->
+<div id="s2" class="scene clip" data-start="3.5" data-duration="5" data-track-index="0">
+  <div class="bg"></div>
+  <div class="center">
+    <div id="s2-k" class="kicker">Redesigned Bottom-Right Bar</div>
+    <h2 id="s2-h">One click for every capture</h2>
+    <div class="hud-stage">
+      <div id="s2-bar" class="hud-bar">
+        <div class="hud-group">
+          <div class="hud-btn"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span class="lbl">Fu</span></div>
+          <div class="hud-btn"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg><span class="lbl">Wi</span></div>
+          <div id="btn-ar" class="hud-btn"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="4 3"/></svg><span class="lbl">Ar</span></div>
+          <div class="hud-btn"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span class="lbl">La</span></div>
+        </div>
+        <div class="hud-div"></div>
+        <div id="rec-pill" class="hud-rec">
+          <div class="hud-btn"><span class="hud-dot"></span><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span class="lbl">Fu</span></div>
+          <div class="hud-btn"><span class="hud-dot"></span><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg><span class="lbl">Wi</span></div>
+          <div class="hud-btn"><span class="hud-dot"></span><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="4 3"/></svg><span class="lbl">Ar</span></div>
+          <div class="hud-btn"><span class="hud-dot"></span><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span class="lbl">La</span></div>
+        </div>
+        <div id="stop-pill" class="hud-stop" style="display:none">■ 00:14</div>
+        <div class="hud-div"></div>
+        <div class="hud-group">
+          <div id="btn-ls" class="hud-btn"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-8 8"/></svg><span class="lbl">Ls</span></div>
+          <div id="btn-fd" class="hud-btn"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lbl">Fd</span></div>
+        </div>
+      </div>
+      <div id="s2-tip" class="hud-tip">Screenshot Area (F10) · Open Last Shot (Ls) · Open Folder (Fd)</div>
+    </div>
+  </div>
+</div>
+
+<!-- Scene 3: Freeze Loupe & Adjustable Crop (8.5-13.5s) -->
+<div id="s3" class="scene clip" data-start="8.5" data-duration="5" data-track-index="0">
+  <div class="bg"></div>
+  <div style="position:absolute;top:74px;left:0;right:0;text-align:center">
+    <div class="kicker">Pixel-Exact Capture &amp; Crop</div>
+    <h2 id="s3-h">Magnifier Loupe &amp; Adjustable Crop Box</h2>
+  </div>
+  <div class="split">
+    <div id="s3-crop" class="crop-card">
+      <div class="mock-ui">
+        <div class="mock-row" style="width:45%"></div>
+        <div class="mock-row" style="width:85%"></div>
+        <div class="mock-row" style="width:72%"></div>
+        <div class="mock-row" style="width:60%"></div>
+        <div class="mock-row" style="width:90%"></div>
+      </div>
+      <div id="crop-box" class="crop-box">
+        <div class="grid-v1"></div><div class="grid-v2"></div>
+        <div class="grid-h1"></div><div class="grid-h2"></div>
+        <div class="hdl" style="left:0;top:0"></div><div class="hdl" style="left:50%;top:0"></div><div class="hdl" style="left:100%;top:0"></div>
+        <div class="hdl" style="left:100%;top:50%"></div><div class="hdl" style="left:100%;top:100%"></div><div class="hdl" style="left:50%;top:100%"></div>
+        <div class="hdl" style="left:0;top:100%"></div><div class="hdl" style="left:0;top:50%"></div>
+      </div>
+      <div id="crop-size" class="crop-size">1280 × 720 px</div>
+      <div id="crop-actions" class="crop-actions">
+        <div id="btn-apply" class="btn-ok">Apply Crop ↵</div>
+        <div class="btn-cancel">Cancel</div>
+      </div>
+    </div>
+
+    <div id="s3-loupe" class="loupe-wrap">
+      <div class="loupe">
+        <div class="loupe-grid" id="loupe-grid"></div>
+        <div class="loupe-foot">
+          <span class="swatch"></span>
+          <span id="hex-label">#0A84FF  ⇥</span>
+        </div>
+      </div>
+      <div class="loupe-note">Freeze screen · Tab copies #HEX · Arrows nudge 1 px</div>
+    </div>
+  </div>
+</div>
+
+<!-- Scene 4: Dark Studio Editor (13.5-20s) -->
+<div id="s4" class="scene clip" data-start="13.5" data-duration="6.5" data-track-index="0">
+  <div class="bg"></div>
+  <div class="center" style="justify-content:flex-start;padding-top:54px">
+    <div class="kicker">New Dark Studio Editor</div>
+    <h2 id="s4-h">Clean &amp; Sketch styles, Frames, Auto-close</h2>
+    <div id="ed-win" class="editor-win">
+      <div class="ed-top">
+        <div class="ed-dots"><span style="background:#ff5f56"></span><span style="background:#ffbd2e"></span><span style="background:#27c93f"></span></div>
+        <div class="ed-seg">
+          <span class="on">Arrow</span><span>Box</span><span>Oval</span><span>Text</span><span>1·2·3</span><span>Mark</span><span>Blur</span><span>Redact</span><span>Crop</span>
+        </div>
+        <div class="ed-sp"></div>
+        <div class="ed-act">Pin</div>
+        <div id="ed-copy" class="ed-act">Copy</div>
+        <div class="ed-act primary">Save</div>
+      </div>
+      <div class="ed-sub">
+        <div class="swatches">
+          <span class="sw on" style="background:#ff3b30"></span>
+          <span class="sw" style="background:#ff9f0a"></span>
+          <span class="sw" style="background:#30d158"></span>
+          <span class="sw" style="background:#0a84ff"></span>
+          <span class="sw" style="background:#bf5af2"></span>
+          <span class="sw" style="background:#ffffff"></span>
+          <span class="sw" style="background:#1c1c1e"></span>
+        </div>
+        <span>Style</span>
+        <div class="ed-seg"><span id="st-clean">Clean</span><span id="st-sketch" class="on">Sketch</span></div>
+        <span>Size</span>
+        <div class="ed-seg"><span>S</span><span class="on">M</span><span>L</span></div>
+        <span>Frame</span>
+        <div class="ed-seg"><span>None</span><span id="fr-mid" class="on">Midnight</span><span>Sunset</span><span>Ocean</span></div>
+      </div>
+      <div class="ed-canvas">
+        <div class="ed-frame">
+          <div id="ed-frame-bg" class="ed-frame-bg"></div>
+          <div class="ed-shot">
+            <div class="ed-shot-bar"><i></i><i></i><i></i></div>
+            <div class="ed-shot-body">
+              <div class="ed-card">
+                <div class="ed-line" style="width:55%;background:#0a84ff;opacity:.35"></div>
+                <div class="ed-line" style="width:90%"></div>
+                <div class="ed-line" style="width:76%"></div>
+                <div class="ed-line" style="width:84%"></div>
+              </div>
+              <div class="ed-card">
+                <div class="ed-line" style="width:45%;background:#bf5af2;opacity:.35"></div>
+                <div class="ed-line" style="width:82%"></div>
+                <div class="ed-line" style="width:68%"></div>
+              </div>
+            </div>
+            <svg class="ed-svg" viewBox="0 0 1092 432">
+              <rect id="ann-box" x="48" y="84" width="530" height="292" rx="18" fill="rgba(10,132,255,.09)" stroke="#0a84ff" stroke-width="6" stroke-dasharray="1700" stroke-dashoffset="1700"/>
+              <path id="ann-arrow" d="M 760 280 Q 670 210 565 188 M 565 188 L 605 162 M 565 188 L 598 220" fill="none" stroke="#ff3b30" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="500" stroke-dashoffset="500"/>
+            </svg>
+            <div id="cnt-1" class="badge-num" style="left:28px;top:64px;opacity:0;transform:scale(.4)">1</div>
+            <div id="cnt-2" class="badge-num" style="left:600px;top:64px;opacity:0;transform:scale(.4);background:#0a84ff">2</div>
+            <div id="cnt-3" class="badge-num" style="left:750px;top:256px;opacity:0;transform:scale(.4);background:#30d158">3</div>
+          </div>
+        </div>
+        <div id="ed-toast" class="ed-toast">Copied ✓ · Editor closes · Original file stays saved</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Scene 5: Pin + Outro (20-25s) -->
+<div id="s5" class="scene clip" data-start="20" data-duration="5" data-track-index="0">
+  <div class="bg"></div>
+  <div class="center">
+    <img id="s5-icon" src="assets/icon.png" style="width:156px;height:156px;border-radius:36px;margin-bottom:24px;box-shadow:0 24px 70px rgba(0,0,0,.55)" />
+    <h1 id="s5-title" style="font-size:112px">Shotman v0.1.16</h1>
+    <div id="s5-chips" class="outro-chips">
+      <div class="outro-chip">Pin to Screen</div>
+      <div class="outro-chip">100% Local · Zero Cloud</div>
+      <div class="outro-chip">Apple Silicon &amp; Intel</div>
+    </div>
+    <div id="s5-url" class="url-pill">github.com/AnandBhandari1/shotman</div>
+    <div id="s5-sub" class="sub">Free &amp; MIT Open Source for macOS 14+</div>
+  </div>
+</div>
+
+</div>
+<script>
+// Populate deterministic pixel grid for Magnifier Loupe
+const grid = document.getElementById("loupe-grid");
+const palette = ["#0f172a","#1e293b","#1d4ed8","#0a84ff","#38bdf8","#0a84ff","#1e3a8a","#0f172a"];
+for (let r = 0; r < 8; r++) {
+  for (let c = 0; c < 9; c++) {
+    const d = document.createElement("div");
+    d.className = "px";
+    const isBlue = (c >= 3 && c <= 6 && r >= 2 && r <= 5);
+    d.style.background = isBlue ? ((r === 4 && c === 4) ? "#0a84ff" : "#1565d8") : palette[(r * 3 + c) % palette.length];
+    grid.appendChild(d);
+  }
+}
+const ch = document.createElement("div"); ch.className = "loupe-cross-h"; grid.appendChild(ch);
+const cv = document.createElement("div"); cv.className = "loupe-cross-v"; grid.appendChild(cv);
+const ct = document.createElement("div"); ct.className = "loupe-target"; grid.appendChild(ct);
+
+const tl = gsap.timeline({ paused: true });
+const ease = "power3.out";
+
+// Scene 1 (0 - 3.5s) — already visible at t=0 for crisp thumbnail
+tl.from("#s1-icon", { scale: 0.88, duration: 0.65, ease: "back.out(1.5)" }, 0)
+  .from("#s1-badge", { y: 18, duration: 0.5, ease }, 0.1)
+  .from("#s1-title", { y: 24, duration: 0.55, ease }, 0.15)
+  .from("#s1-sub", { y: 20, opacity: 0, duration: 0.55, ease }, 0.45);
+
+// Scene 2 (3.5 - 8.5s)
+tl.from("#s2-k, #s2-h", { y: 26, opacity: 0, duration: 0.5, stagger: 0.1, ease }, 3.6)
+  .from("#s2-bar", { y: 40, scale: 0.92, opacity: 0, duration: 0.6, ease }, 3.9)
+  .from("#s2-tip", { y: 16, opacity: 0, duration: 0.45, ease }, 4.3)
+  .to("#btn-ar", { backgroundColor: "rgba(255,255,255,.22)", duration: 0.2 }, 4.8)
+  .to("#btn-ar", { backgroundColor: "transparent", duration: 0.2 }, 5.6)
+  .to("#btn-ls", { backgroundColor: "rgba(255,255,255,.22)", duration: 0.2 }, 5.7)
+  .to("#btn-ls", { backgroundColor: "transparent", duration: 0.2 }, 6.3)
+  .set("#rec-pill", { display: "none" }, 6.5)
+  .set("#stop-pill", { display: "flex" }, 6.5)
+  .fromTo("#stop-pill", { scale: 0.85 }, { scale: 1, duration: 0.3, ease: "back.out(1.7)" }, 6.5)
+  .to("#s2-tip", { textContent: "Recording live · Click ■ 00:14 anytime to stop", duration: 0.01 }, 6.5);
+
+// Scene 3 (8.5 - 13.5s)
+tl.from("#s3-h", { y: 24, opacity: 0, duration: 0.5, ease }, 8.6)
+  .from("#s3-crop", { x: -40, opacity: 0, duration: 0.6, ease }, 8.8)
+  .from("#s3-loupe", { x: 40, opacity: 0, duration: 0.6, ease }, 9.0)
+  .to("#crop-box", { width: 560, height: 330, left: 190, top: 130, duration: 0.85, ease: "power2.inOut" }, 9.8)
+  .to("#crop-size", { textContent: "1024 × 600 px", duration: 0.01 }, 10.65)
+  .to("#btn-apply", { scale: 1.08, duration: 0.18, yoyo: true, repeat: 1 }, 11.1)
+  .to("#hex-label", { textContent: "Copied #0A84FF", color: "#30d158", duration: 0.01 }, 11.2);
+
+// Scene 4 (13.5 - 20.0s)
+tl.from("#s4-h", { y: 22, opacity: 0, duration: 0.45, ease }, 13.6)
+  .from("#ed-win", { y: 36, scale: 0.96, opacity: 0, duration: 0.6, ease }, 13.8)
+  .to("#ann-box", { strokeDashoffset: 0, duration: 0.8, ease: "power2.out" }, 14.5)
+  .to("#ann-arrow", { strokeDashoffset: 0, duration: 0.7, ease: "power2.out" }, 15.1)
+  .to(["#cnt-1", "#cnt-2", "#cnt-3"], { opacity: 1, scale: 1, duration: 0.35, stagger: 0.22, ease: "back.out(1.8)" }, 15.7)
+  .to("#ed-frame-bg", { opacity: 1, duration: 0.55, ease }, 16.6)
+  .to("#ed-copy", { backgroundColor: "#30d158", color: "#06210f", textContent: "Copied ✓", duration: 0.2 }, 17.5)
+  .to("#ed-toast", { opacity: 1, y: -6, duration: 0.3, ease }, 17.6);
+
+// Scene 5 (20.0 - 25.0s)
+tl.from("#s5-icon", { scale: 0.7, opacity: 0, duration: 0.55, ease: "back.out(1.6)" }, 20.1)
+  .from("#s5-title", { y: 24, opacity: 0, duration: 0.5, ease }, 20.3)
+  .from(".outro-chip", { y: 20, opacity: 0, duration: 0.4, stagger: 0.15, ease }, 20.6)
+  .from("#s5-url", { y: 24, opacity: 0, duration: 0.5, ease }, 21.1)
+  .from("#s5-sub", { opacity: 0, duration: 0.45, ease }, 21.5);
+
+window.__timelines = window.__timelines || {};
+window.__timelines["main"] = tl;
+tl.seek(0);
+</script>
+</body>
+</html>

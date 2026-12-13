@@ -1,8 +1,6 @@
-<p align="center"><a href="Resources/demo.mp4"><img src="Resources/banner.jpg" alt="Shotman. Click to watch the 30 second demo video." width="100%"></a></p>
+<p align="center"><a href="Resources/demo.mp4"><img src="Resources/banner.jpg" alt="Shotman. Click to watch the demo video." width="100%"></a></p>
 
-<p align="center"><video src="https://github.com/AnandBhandari1/shotman/raw/main/Resources/demo.mp4" controls muted width="100%"></video></p>
-
-<p align="center"><a href="Resources/demo.mp4">▶ Open the demo video directly</a></p>
+<p align="center"><a href="Resources/demo.mp4">▶ Watch the v0.1.16 demo video (25s)</a></p>
 
 ## Install with your AI agent
 
@@ -33,6 +31,13 @@ After each update, macOS asks for Screen Recording permission again, because the
 Shotman is a lean Mac app for screenshots and screen recordings. It lives in the menu bar. It has no Dock icon and no main window. It also has a command line tool, `shotman`, that prints JSON, so scripts and AI agents can use it.
 
 No account, no cloud, no network access.
+
+## Showcase (v0.1.16)
+
+| | |
+|---|---|
+| ![Dark Studio Editor](Resources/showcase/01-editor.jpg) | ![One-Click Capture Bar](Resources/showcase/02-capture-bar.jpg) |
+| ![Pixel-Exact Freeze & Crop](Resources/showcase/03-loupe-crop.jpg) | ![Pin to Screen & 100% Local](Resources/showcase/04-pin-local.jpg) |
 
 ## Features
 
